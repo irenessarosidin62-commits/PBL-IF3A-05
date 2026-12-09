@@ -1,19 +1,25 @@
 import React from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { BarChart3, Circle } from 'lucide-react';
+import { Users, BarChart3, GraduationCap } from 'lucide-react';
 
 const MENU_ITEMS = [
   {
-    id: 'gap',
-    label: 'Analisis Gap',
-    icon: BarChart3,
-    path: '/sekjur/analisis-gap'
+    id: 'sdm',
+    label: 'Kelola SDM Jurusan',
+    icon: Users,
+    path: '/sekjur/kelola-sdm'
   },
   {
-    id: 'ibppr',
-    label: 'Distribusi IBPPR',
-    icon: Circle,
-    path: '/sekjur/distribusi-ibppr'
+    id: 'beban',
+    label: 'Distribusi Beban Pengajar',
+    icon: BarChart3,
+    path: '/sekjur/distribusi-beban'
+  },
+  {
+    id: 'wali',
+    label: 'Pemetaan Dosen Wali',
+    icon: GraduationCap,
+    path: '/sekjur/pemetaan-dosen-wali'
   }
 ];
 
@@ -33,15 +39,17 @@ const SekjurSidebar = ({ isOpen = true, activeMenu = 'gap', onSelectMenu }) => {
   const getIsActive = (itemId) => {
     if (activeMenu === itemId) return true;
 
+    if (itemId === 'sdm' && location.pathname.includes('/kelola-sdm')) {
+      return true;
+    }
     if (
-      itemId === 'gap' &&
-      (location.pathname === '/sekjur' ||
-        location.pathname.includes('/analisis-gap') ||
-        location.pathname === '/sekjur/analisis-gap')
+      itemId === 'beban' &&
+      (location.pathname.includes('/distribusi-beban') ||
+        location.pathname.includes('/distribusi-ibppr'))
     ) {
       return true;
     }
-    if (itemId === 'ibppr' && location.pathname.includes('/distribusi-ibppr')) {
+    if (itemId === 'wali' && location.pathname.includes('/pemetaan-dosen-wali')) {
       return true;
     }
     return false;
@@ -94,7 +102,7 @@ const SekjurSidebar = ({ isOpen = true, activeMenu = 'gap', onSelectMenu }) => {
                     }`}
                     strokeWidth={isActive ? 2.5 : 2}
                   />
-                  <span className="truncate">{item.label}</span>
+                  <span className="leading-snug">{item.label}</span>
                 </button>
               );
             })}

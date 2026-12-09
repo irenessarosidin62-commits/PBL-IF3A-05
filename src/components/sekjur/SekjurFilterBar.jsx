@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 
 const TAHUN_AJARAN_OPTIONS = ['2026/2027', '2025/2026', '2024/2025'];
-const SEMESTER_OPTIONS = ['Ganjil', 'Genap'];
+const SEMESTER_OPTIONS = ['Ganjil'];
 const PRODI_OPTIONS = [
   'Teknik Informatika',
   'Teknik Rekayasa Perangkat Lunak',
@@ -12,14 +12,20 @@ const PRODI_OPTIONS = [
   'Teknik Geomatika'
 ];
 
+const ALL_PRODI_LABEL = 'Semua Prodi';
+
 const SekjurFilterBar = ({
   selectedTahun = '2026/2027',
   onTahunChange,
   selectedSemester = 'Ganjil',
   onSemesterChange,
   selectedProdi = 'Teknik Informatika',
-  onProdiChange
+  onProdiChange,
+  includeAllProdi = false
 }) => {
+  const prodiList = includeAllProdi
+    ? [ALL_PRODI_LABEL, ...PRODI_OPTIONS]
+    : PRODI_OPTIONS;
   const [openDropdown, setOpenDropdown] = useState(null);
   const filterRef = useRef(null);
 
@@ -209,10 +215,10 @@ const SekjurFilterBar = ({
 
         {openDropdown === 'prodi' && (
           <div
-            className="absolute right-0 sm:left-0 sm:right-auto mt-1.5 min-w-[260px] bg-white border border-[#D8E0EE] rounded-[12px] p-1.5 shadow-xl z-50 animate-in fade-in"
+            className="absolute right-0 mt-1.5 min-w-[260px] bg-white border border-[#D8E0EE] rounded-[12px] p-1.5 shadow-xl z-50 animate-in fade-in"
             role="listbox"
           >
-            {PRODI_OPTIONS.map((prd) => {
+            {prodiList.map((prd) => {
               const isSelected = selectedProdi === prd;
               return (
                 <button
