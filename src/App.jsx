@@ -8,6 +8,8 @@ import CurriculumPage from './pages/kps/CurriculumPage';
 import CompetencyFormPage from './pages/tu/CompetencyFormPage';
 import CreateCompetencyFormPage from './pages/tu/CreateCompetencyFormPage';
 import CompetencyRecapPage from './pages/tu/CompetencyRecapPage';
+import SarprasPage from './pages/laboran/SarprasPage';
+import LaboranCompetencyPage from './pages/laboran/LaboranCompetencyPage';
 import DashboardPlaceholder from './pages/DashboardPlaceholder';
 import AnalisisGapSekjurPage from './pages/sekjur/AnalisisGapSekjurPage';
 import DistribusiIBPPRPage from './pages/sekjur/DistribusiIBPPRPage';
@@ -43,7 +45,9 @@ function App() {
           </Route>
 
           <Route element={<ProtectedRoute allowedRole="Laboran" />}>
-            <Route path="/laboran" element={<DashboardPlaceholder />} />
+            <Route path="/laboran" element={<Navigate to="/laboran/sarpras" replace />} />
+            <Route path="/laboran/sarpras" element={<SarprasPage />} />
+            <Route path="/laboran/kompetensi" element={<LaboranCompetencyPage />} />
           </Route>
 
           <Route element={<ProtectedRoute allowedRole="Sekjur" />}>
