@@ -1,35 +1,36 @@
 import React from 'react';
+import { Link } from 'react-router-dom';
+import { ChevronLeft } from 'lucide-react';
 import InformationSection from '../components/auth/InformationSection';
 import LoginForm from '../components/auth/LoginForm';
 import logo from '../assets/logo.png';
 
 const Login = () => {
   return (
-    <div className="relative min-h-screen overflow-hidden bg-[#0E2857] text-white">
-      <div
-        aria-hidden="true"
-        className="absolute -right-[145px] -top-[220px] h-[545px] w-[545px] rounded-full bg-[#1A3D83]"
-      />
-
-      <header className="relative z-10 mx-auto flex h-[76px] w-full max-w-[1124px] items-center justify-between px-6 sm:px-8 lg:px-8 xl:px-0">
-        <div className="flex items-center gap-[14px]">
-          <img src={logo} alt="SIAP-PBM" className="h-[52px] w-[52px] rounded-[13px] object-contain" />
+    <div className="flex min-h-screen flex-col overflow-x-hidden bg-[#0E2857] text-white">
+      <header className="mx-auto flex w-full max-w-[1200px] items-center px-4 py-4 sm:px-8">
+        <div className="flex items-center gap-4">
+          <Link
+            to="/"
+            aria-label="Kembali ke beranda"
+            title="Kembali ke beranda"
+            className="inline-flex h-[50px] w-[50px] shrink-0 items-center justify-center rounded-[12px] border border-[#3B5485] bg-transparent text-white transition-colors hover:bg-white/10 focus:outline-none focus:ring-4 focus:ring-white/30"
+          >
+            <ChevronLeft size={20} strokeWidth={2.2} />
+          </Link>
+          <img src={logo} alt="SIAP-PBM" className="h-[50px] w-[50px] shrink-0 rounded-[12px] object-contain" />
           <div>
-            <h1 className="text-[22px] font-bold leading-[26px] tracking-tight">SIAP - PBM</h1>
-            <p className="text-[14px] leading-[19px] text-[#D1D9E8]">Politeknik Negeri Batam</p>
+            <h1 className="text-[20px] font-bold leading-tight tracking-tight">SIAP - PBM</h1>
+            <p className="text-[13px] leading-tight text-[#D1D9E8]">Politeknik Negeri Batam</p>
           </div>
-        </div>
-        <div className="flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-4 py-2 text-[14px] font-bold text-white">
-          <span className="h-[9px] w-[9px] rounded-full bg-[#4ADE80]" />
-          SSO Hub Active
         </div>
       </header>
 
-      <main className="relative z-10 mx-auto grid w-full max-w-[1124px] grid-cols-1 items-start gap-10 px-6 pb-8 pt-8 sm:px-8 lg:px-8 lg:pt-[64px] xl:grid-cols-[612px_453px] xl:gap-[59px] xl:px-0">
-        <section className="w-full">
-            <InformationSection />
+      <main className="mx-auto grid w-full max-w-[1200px] flex-1 grid-cols-1 items-center gap-8 px-4 py-4 sm:px-8 min-[960px]:grid-cols-[minmax(0,1fr)_480px] min-[960px]:gap-16">
+        <section className="order-2 w-full min-[960px]:order-1">
+          <InformationSection />
         </section>
-        <section className="w-full xl:mt-[7px]">
+        <section className="order-1 w-full min-[960px]:order-2">
           <LoginForm />
         </section>
       </main>

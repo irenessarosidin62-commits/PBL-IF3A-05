@@ -3,7 +3,15 @@ import { useNavigate } from 'react-router-dom';
 import { Eye, EyeOff, User, Lock, ChevronDown } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 
-const roles = ['Admin', 'Tata Usaha', 'KPS', 'Laboran', 'Sekjur', 'Kajur', 'Dosen'];
+const roles = [
+  { value: 'Admin', label: 'Admin' },
+  { value: 'Tata Usaha', label: 'Tata Usaha' },
+  { value: 'KPS', label: 'Kepala Program Studi' },
+  { value: 'Laboran', label: 'Laboran' },
+  { value: 'Sekjur', label: 'Sekretaris Jurusan' },
+  { value: 'Kajur', label: 'Kepala Jurusan' },
+  { value: 'Dosen', label: 'Dosen' }
+];
 
 const LoginForm = () => {
   const navigate = useNavigate();
@@ -69,17 +77,17 @@ const LoginForm = () => {
   };
 
   return (
-    <div className="mx-auto w-full rounded-[18px] bg-white p-7 text-ink shadow-[0_24px_60px_rgba(3,16,43,0.22)] sm:px-[38px] sm:pt-[38px] sm:pb-[31px]">
-      <h2 className="mb-1.5 text-[24px] font-bold leading-[1.2] tracking-tight text-[#10264B] sm:text-[28px]">Selamat datang di SIAP–PBM</h2>
-      <p className="mb-7 text-[14px] text-slate sm:text-[15px]">Masuk dengan akun NIK/NIP Polibatam Anda.</p>
+    <div className="mx-auto w-full rounded-[20px] bg-white p-6 text-ink shadow-[0_20px_50px_rgba(3,16,43,0.22)] sm:p-8">
+      <h2 className="mb-2 text-[22px] font-bold leading-tight tracking-tight text-[#10264B] sm:text-[24px]">Selamat datang di SIAP–PBM</h2>
+      <p className="mb-4 text-[14px] text-slate">Masuk dengan akun NIK/NIP Polibatam Anda.</p>
 
       {submitError && (
-        <div className="mb-4 p-3 bg-danger/10 border border-danger/20 text-danger rounded-lg text-sm font-semibold">
+        <div className="mb-4 rounded-lg border border-danger/20 bg-danger/10 p-3 text-sm font-semibold text-danger">
           {submitError}
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="space-y-5">
+      <form onSubmit={handleSubmit} className="space-y-4">
         {/* Role Select */}
         <div>
           <label className="mb-2 block text-[14px] font-semibold text-ink">Pilih jenis user</label>
@@ -88,23 +96,23 @@ const LoginForm = () => {
               name="role"
               value={formData.role}
               onChange={handleChange}
-              className={`h-[50px] w-full appearance-none rounded-[10px] border bg-white pl-4 pr-10 text-[15px] text-ink transition-shadow focus:border-royal-blue focus:outline-none focus:ring-[3px] focus:ring-focus-ring ${errors.role ? 'border-danger' : 'border-line'}`}
+              className={`h-[48px] w-full appearance-none rounded-[10px] border bg-white pl-4 pr-10 text-[14px] text-ink transition-shadow focus:border-royal-blue focus:outline-none focus:ring-[3px] focus:ring-focus-ring ${errors.role ? 'border-danger' : 'border-line'}`}
             >
               <option value="" disabled>Pilih jenis user</option>
               {roles.map(r => (
-                <option key={r} value={r}>{r}</option>
+                <option key={r.value} value={r.value}>{r.label}</option>
               ))}
             </select>
-            <ChevronDown size={18} className="absolute right-4 top-1/2 -translate-y-1/2 text-slate pointer-events-none" />
+            <ChevronDown size={18} className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-slate" />
           </div>
-          {errors.role && <p className="text-danger text-xs mt-1.5 font-medium">{errors.role}</p>}
+          {errors.role && <p className="mt-2 text-xs font-medium text-danger">{errors.role}</p>}
         </div>
 
         {/* NIK / NIP */}
         <div>
           <label className="mb-2 block text-[14px] font-semibold text-ink">NIK / NIP / akun SSO Polibatam</label>
           <div className="relative">
-            <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
+            <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-4">
               <User size={18} className="text-slate" />
             </div>
             <input
@@ -113,17 +121,17 @@ const LoginForm = () => {
               placeholder="Masukkan NIK / NIP"
               value={formData.nip}
               onChange={handleChange}
-              className={`h-[50px] w-full rounded-[10px] border bg-white pl-11 pr-4 text-[15px] text-ink transition-shadow placeholder:text-[#8491A5] focus:border-royal-blue focus:outline-none focus:ring-[3px] focus:ring-focus-ring ${errors.nip ? 'border-danger' : 'border-line'}`}
+              className={`h-[48px] w-full rounded-[10px] border bg-white pl-12 pr-4 text-[14px] text-ink transition-shadow placeholder:text-[#8491A5] focus:border-royal-blue focus:outline-none focus:ring-[3px] focus:ring-focus-ring ${errors.nip ? 'border-danger' : 'border-line'}`}
             />
           </div>
-          {errors.nip && <p className="text-danger text-xs mt-1.5 font-medium">{errors.nip}</p>}
+          {errors.nip && <p className="mt-2 text-xs font-medium text-danger">{errors.nip}</p>}
         </div>
 
         {/* Password */}
         <div>
           <label className="mb-2 block text-[14px] font-semibold text-ink">Kata sandi</label>
           <div className="relative">
-            <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
+            <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-4">
               <Lock size={18} className="text-slate" />
             </div>
             <input
@@ -132,44 +140,44 @@ const LoginForm = () => {
               placeholder="Masukkan kata sandi"
               value={formData.password}
               onChange={handleChange}
-              className={`h-[50px] w-full rounded-[10px] border bg-white pl-11 pr-11 text-[15px] text-ink transition-shadow placeholder:text-[#8491A5] focus:border-royal-blue focus:outline-none focus:ring-[3px] focus:ring-focus-ring ${errors.password ? 'border-danger' : 'border-line'}`}
+              className={`h-[48px] w-full rounded-[10px] border bg-white pl-12 pr-12 text-[14px] text-ink transition-shadow placeholder:text-[#8491A5] focus:border-royal-blue focus:outline-none focus:ring-[3px] focus:ring-focus-ring ${errors.password ? 'border-danger' : 'border-line'}`}
             />
             <button
               type="button"
               onClick={() => setShowPassword(!showPassword)}
-              className="absolute inset-y-0 right-0 pr-4 flex items-center text-slate hover:text-ink transition-colors"
+              className="absolute inset-y-0 right-0 flex items-center pr-4 text-slate transition-colors hover:text-ink"
             >
               {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
             </button>
           </div>
-          {errors.password && <p className="text-danger text-xs mt-1.5 font-medium">{errors.password}</p>}
+          {errors.password && <p className="mt-2 text-xs font-medium text-danger">{errors.password}</p>}
         </div>
 
         {/* Remember Me */}
-        <div className="flex items-center pt-0.5">
+        <div className="flex items-center gap-2">
           <input
             type="checkbox"
             id="rememberMe"
             name="rememberMe"
             checked={formData.rememberMe}
             onChange={handleChange}
-            className="h-[18px] w-[18px] rounded border-line bg-white text-royal-blue focus:ring-royal-blue focus:ring-offset-0"
+            className="h-4 w-4 rounded border-line bg-white text-royal-blue focus:ring-royal-blue focus:ring-offset-0"
           />
-          <label htmlFor="rememberMe" className="ml-2 text-[14px] font-medium text-slate">
+          <label htmlFor="rememberMe" className="text-[14px] font-medium text-slate">
             Ingat sesi saya
           </label>
         </div>
 
         {/* Submit Button */}
-        <div className="pt-1">
+        <div>
           <button
             type="submit"
             disabled={isSubmitting}
-            className={`h-[54px] w-full rounded-[10px] bg-amber text-[16px] font-bold text-amber-ink transition-colors hover:bg-[#FFBA3D] ${isSubmitting ? 'cursor-not-allowed opacity-70' : ''}`}
+            className={`h-[48px] w-full rounded-[10px] bg-amber text-[15px] font-bold text-amber-ink transition-colors hover:bg-[#FFBA3D] ${isSubmitting ? 'cursor-not-allowed opacity-70' : ''}`}
           >
             {isSubmitting ? 'Memproses...' : 'Masuk'}
           </button>
-          <div className="text-right mt-4">
+          <div className="mt-4 text-right">
             <a href="#" className="text-[14px] font-semibold text-royal-blue transition-colors hover:text-navy">
               Reset kata sandi
             </a>
