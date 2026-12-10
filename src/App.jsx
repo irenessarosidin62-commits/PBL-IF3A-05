@@ -10,6 +10,9 @@ import CreateCompetencyFormPage from './pages/tu/CreateCompetencyFormPage';
 import CompetencyRecapPage from './pages/tu/CompetencyRecapPage';
 import SarprasPage from './pages/laboran/SarprasPage';
 import LaboranCompetencyPage from './pages/laboran/LaboranCompetencyPage';
+import RekapKompetensiPage from './pages/kajur/RekapKompetensiPage';
+import AnalisisGapPage from './pages/kajur/AnalisisGapPage';
+import RekomendasiPenugasanPage from './pages/kajur/RekomendasiPenugasanPage';
 import DashboardPlaceholder from './pages/DashboardPlaceholder';
 import AnalisisGapSekjurPage from './pages/sekjur/AnalisisGapSekjurPage';
 import DistribusiIBPPRPage from './pages/sekjur/DistribusiIBPPRPage';
@@ -27,6 +30,9 @@ function App() {
           <Route path="/login" element={<Login />} />
           <Route path="/beranda-dosen" element={<BerandaDosen />} />
           <Route path="/data-kurikulum" element={<CurriculumPage />} />
+          <Route path="/rekap-kompetensi-kajur" element={<RekapKompetensiPage />} />
+          <Route path="/analisis-gap-kajur" element={<AnalisisGapPage />} />
+          <Route path="/rekomendasi-penugasan-kajur" element={<RekomendasiPenugasanPage />} />
 
           {/* Protected Routes per Role */}
           <Route element={<ProtectedRoute allowedRole="Admin" />}>
@@ -60,7 +66,10 @@ function App() {
           </Route>
 
           <Route element={<ProtectedRoute allowedRole="Kajur" />}>
-            <Route path="/kajur" element={<DashboardPlaceholder />} />
+            <Route path="/kajur" element={<RekapKompetensiPage />} />
+            <Route path="/kajur/analisis-gap" element={<AnalisisGapPage />} />
+            <Route path="/kajur/rekomendasi" element={<RekomendasiPenugasanPage />} />
+            <Route path="/kajur/rekomendasi-penugasan" element={<RekomendasiPenugasanPage />} />
           </Route>
 
           <Route element={<ProtectedRoute allowedRole="Dosen" />}>
