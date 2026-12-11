@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { ChevronDown, Loader2 } from 'lucide-react';
-import { USER_ROLES, USER_STATUS, ERROR_MESSAGES } from '../../constants/userConstants';
+import { USER_ROLES, USER_STATUS, ERROR_MESSAGES, getRoleLabel } from '../../constants/userConstants';
 
 const UserFormDialog = ({
   isOpen,
@@ -306,7 +306,7 @@ const UserFormDialog = ({
                 >
                   <option value="" disabled>Pilih peran</option>
                   {USER_ROLES.map((r) => (
-                    <option key={r} value={r}>{r}</option>
+                    <option key={r} value={r}>{getRoleLabel(r)}</option>
                   ))}
                 </select>
                 <ChevronDown size={16} className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate pointer-events-none" />

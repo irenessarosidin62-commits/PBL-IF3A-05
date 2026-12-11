@@ -16,6 +16,7 @@ CREATE TABLE IF NOT EXISTS users (
   prodi VARCHAR(100) NULL,
   unit VARCHAR(100) NULL,
   status ENUM('Aktif', 'Nonaktif') NOT NULL DEFAULT 'Aktif',
+  has_competency_record TINYINT(1) NOT NULL DEFAULT 0,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   UNIQUE KEY uniq_role_nip (role, nip)

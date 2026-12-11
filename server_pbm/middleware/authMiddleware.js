@@ -29,4 +29,17 @@ const verifyToken = (req, res, next) => {
   }
 };
 
-module.exports = { verifyToken };
+/**
+ * Restricts route access to users whose JWT role matches one of the allowed roles.
+ */
+const requireRole = (...allowedRoles) => (req, res, next) => {
+  if (!req.user || !allowedRoles.includes(req.user.role)) {
+    return res.status(403).json({
+      status: 'error',
+      message: 'Anda tidak memiliki hak akses untuk fitur ini',
+    });
+  }
+  return next();
+};
+
+module.exports = { verifyToken, requireRole };

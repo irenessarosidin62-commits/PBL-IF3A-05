@@ -1,9 +1,10 @@
 import React from 'react';
 import { Pencil, Trash2, Loader2, UserX } from 'lucide-react';
-import { USER_STATUS } from '../../constants/userConstants';
+import { USER_STATUS, PAGE_SIZE, getRoleLabel } from '../../constants/userConstants';
 
 const UserTable = ({
   users,
+  currentPage = 1,
   isLoading,
   onEdit,
   onDelete,
@@ -48,34 +49,42 @@ const UserTable = ({
         <table className="w-full text-left border-collapse min-w-[760px]">
           <thead>
             <tr className="border-b border-line bg-white">
-              <th scope="col" className="py-4 px-6 text-[13px] font-bold text-slate whitespace-nowrap">
+              <th scope="col" className="py-4 px-4 text-[13px] font-bold text-slate whitespace-nowrap text-center w-14">
+                No.
+              </th>
+              <th scope="col" className="py-4 px-5 text-[13px] font-bold text-slate whitespace-nowrap">
                 Nama lengkap
               </th>
-              <th scope="col" className="py-4 px-6 text-[13px] font-bold text-slate whitespace-nowrap">
+              <th scope="col" className="py-4 px-5 text-[13px] font-bold text-slate whitespace-nowrap">
                 Nama pengguna
               </th>
-              <th scope="col" className="py-4 px-6 text-[13px] font-bold text-slate whitespace-nowrap">
+              <th scope="col" className="py-4 px-5 text-[13px] font-bold text-slate whitespace-nowrap">
                 Surel
               </th>
-              <th scope="col" className="py-4 px-6 text-[13px] font-bold text-slate whitespace-nowrap text-center">
+              <th scope="col" className="py-4 px-5 text-[13px] font-bold text-slate whitespace-nowrap text-center">
                 Peran
               </th>
-              <th scope="col" className="py-4 px-6 text-[13px] font-bold text-slate whitespace-nowrap text-center">
+              <th scope="col" className="py-4 px-5 text-[13px] font-bold text-slate whitespace-nowrap text-center">
                 Status akun
               </th>
-              <th scope="col" className="py-4 px-6 text-[13px] font-bold text-slate whitespace-nowrap text-center">
+              <th scope="col" className="py-4 px-5 text-[13px] font-bold text-slate whitespace-nowrap text-center">
                 Aksi
               </th>
             </tr>
           </thead>
           <tbody className="divide-y divide-line/70">
-            {users.map((row) => (
+            {users.map((row, index) => (
               <tr
                 key={row.id}
                 className="hover:bg-[#F9FBFF] transition-colors"
               >
+                {/* No. */}
+                <td className="py-4 px-4 text-[14px] font-semibold text-slate text-center whitespace-nowrap">
+                  {(currentPage - 1) * PAGE_SIZE + index + 1}
+                </td>
+
                 {/* Nama lengkap + NIP/NIK */}
-                <td className="py-4 px-6">
+                <td className="py-4 px-5">
                   <div className="text-[14px] font-semibold text-ink leading-tight">
                     {row.name}
                   </div>
@@ -85,12 +94,12 @@ const UserTable = ({
                 </td>
 
                 {/* Nama pengguna */}
-                <td className="py-4 px-6 text-[14px] text-ink font-medium">
+                <td className="py-4 px-5 text-[14px] text-ink font-medium">
                   {row.username}
                 </td>
 
                 {/* Surel */}
-                <td className="py-4 px-6 text-[14px] text-ink">
+                <td className="py-4 px-5 text-[14px] text-ink">
                   <a
                     href={`mailto:${row.email}`}
                     className="hover:text-royal-blue underline decoration-slate/30 underline-offset-2 transition-colors"
@@ -100,14 +109,14 @@ const UserTable = ({
                 </td>
 
                 {/* Peran */}
-                <td className="py-4 px-6 text-center">
-                  <span className="inline-flex px-3 py-1 bg-tint text-royal-blue text-[13px] font-semibold rounded-full">
-                    {row.role}
+                <td className="py-4 px-5 text-center">
+                  <span className="text-[13px] font-semibold text-royal-blue whitespace-nowrap">
+                    {getRoleLabel(row.role)}
                   </span>
                 </td>
 
                 {/* Status akun */}
-                <td className="py-4 px-6 text-center">
+                <td className="py-4 px-5 text-center">
                   {row.status === USER_STATUS.ACTIVE ? (
                     <span className="inline-flex px-3 py-1 bg-success-bg text-success-text text-[13px] font-semibold rounded-full">
                       Aktif
@@ -120,7 +129,7 @@ const UserTable = ({
                 </td>
 
                 {/* Aksi */}
-                <td className="py-4 px-6 text-center">
+                <td className="py-4 px-5 text-center">
                   <div className="flex items-center justify-center gap-2">
                     <button
                       type="button"

@@ -234,6 +234,7 @@ const UserManagementPage = () => {
         {/* 4. Table Card */}
         <UserTable
           users={users}
+          currentPage={currentPage}
           isLoading={isLoading}
           onEdit={handleOpenEdit}
           onDelete={handleOpenDelete}

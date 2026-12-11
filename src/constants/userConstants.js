@@ -8,6 +8,18 @@ export const USER_ROLES = [
   'Dosen'
 ];
 
+export const ROLE_LABELS = {
+  Admin: 'Admin',
+  'Tata Usaha': 'Tata Usaha',
+  KPS: 'Kepala Program Studi',
+  Laboran: 'Laboran',
+  Sekjur: 'Sekretaris Jurusan',
+  Kajur: 'Kepala Jurusan',
+  Dosen: 'Dosen'
+};
+
+export const getRoleLabel = (role) => ROLE_LABELS[role] || role;
+
 export const FILTER_ROLES = ['Semua Peran', ...USER_ROLES];
 
 export const USER_STATUS = {

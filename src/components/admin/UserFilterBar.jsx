@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { ChevronDown, ChevronUp } from 'lucide-react';
-import { FILTER_ROLES } from '../../constants/userConstants';
+import { FILTER_ROLES, getRoleLabel } from '../../constants/userConstants';
 
 const UserFilterBar = ({ search, onSearchChange, selectedRole, onRoleChange }) => {
   const [localSearch, setLocalSearch] = useState(search);
@@ -67,14 +67,16 @@ const UserFilterBar = ({ search, onSearchChange, selectedRole, onRoleChange }) =
         <button
           type="button"
           onClick={() => setIsDropdownOpen(!isDropdownOpen)}
-          className={`w-full sm:w-[200px] h-[44px] bg-white border rounded-[10px] px-4 flex items-center justify-between text-[14px] font-semibold text-ink focus:outline-none focus:ring-[3px] focus:ring-focus-ring transition-all cursor-pointer ${
+          className={`w-full sm:w-[230px] h-[44px] bg-white border rounded-[10px] px-4 flex items-center justify-between text-[14px] font-semibold text-ink focus:outline-none focus:ring-[3px] focus:ring-focus-ring transition-all cursor-pointer ${
             isDropdownOpen ? 'border-royal-blue' : 'border-line'
           }`}
           aria-expanded={isDropdownOpen}
           aria-haspopup="listbox"
           aria-label="Filter berdasarkan peran"
         >
-          <span className="truncate">{selectedRole}</span>
+          <span className="truncate">
+            {selectedRole === 'Semua Peran' ? 'Semua Peran' : getRoleLabel(selectedRole)}
+          </span>
           {isDropdownOpen ? (
             <ChevronUp size={18} className="text-ink shrink-0 ml-2" />
           ) : (
@@ -84,11 +86,12 @@ const UserFilterBar = ({ search, onSearchChange, selectedRole, onRoleChange }) =
 
         {isDropdownOpen && (
           <div
-            className="absolute right-0 mt-1.5 w-full sm:w-[200px] bg-white border border-line rounded-[12px] p-1.5 shadow-lg z-40 animate-fade-in space-y-1"
+            className="absolute right-0 mt-1.5 w-full sm:w-[230px] bg-white border border-line rounded-[12px] p-1.5 shadow-lg z-40 animate-fade-in space-y-1"
             role="listbox"
           >
             {FILTER_ROLES.map((role) => {
               const isSelected = selectedRole === role;
+              const label = role === 'Semua Peran' ? 'Semua Peran' : getRoleLabel(role);
               return (
                 <button
                   key={role}
@@ -100,12 +103,12 @@ const UserFilterBar = ({ search, onSearchChange, selectedRole, onRoleChange }) =
                   className={`w-full text-left px-3 py-2 text-[14px] rounded-[8px] transition-colors cursor-pointer ${
                     isSelected
                       ? 'bg-tint border border-royal-blue text-ink font-semibold'
-                      : 'text-slate hover:text-ink hover:bg-slate/5 font-semibold border border-transparent'
+                      : 'text-slate hover:text-ink hover:bg-slate/5 font-normal border border-transparent'
                   }`}
                   role="option"
                   aria-selected={isSelected}
                 >
-                  {role}
+                  {label}
                 </button>
               );
             })}
