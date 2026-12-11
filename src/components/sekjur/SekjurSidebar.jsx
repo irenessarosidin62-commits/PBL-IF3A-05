@@ -23,7 +23,7 @@ const MENU_ITEMS = [
   }
 ];
 
-const SekjurSidebar = ({ isOpen = true, activeMenu = 'gap', onSelectMenu }) => {
+const SekjurSidebar = ({ isOpen = true, activeMenu = 'sdm', onSelectMenu }) => {
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -39,7 +39,10 @@ const SekjurSidebar = ({ isOpen = true, activeMenu = 'gap', onSelectMenu }) => {
   const getIsActive = (itemId) => {
     if (activeMenu === itemId) return true;
 
-    if (itemId === 'sdm' && location.pathname.includes('/kelola-sdm')) {
+    if (
+      itemId === 'sdm' &&
+      (location.pathname === '/sekjur' || location.pathname.includes('/kelola-sdm'))
+    ) {
       return true;
     }
     if (

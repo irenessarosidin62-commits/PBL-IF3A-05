@@ -516,7 +516,7 @@ const DistribusiBebanPage = () => {
                 <p className="text-[12.5px] font-medium text-[#51607A]">
                   Mata kuliah
                 </p>
-                <p className="text-[24px] font-extrabold text-[#0A2352] mt-1 leading-tight">
+                <p className="text-[24px] font-semibold text-[#0A2352] mt-1 leading-tight">
                   {summaryStats.totalCourses}
                 </p>
               </div>
@@ -525,7 +525,7 @@ const DistribusiBebanPage = () => {
                 <p className="text-[12.5px] font-medium text-[#51607A]">
                   Kelas A–D terisi
                 </p>
-                <p className="text-[24px] font-extrabold text-[#0A2352] mt-1 leading-tight">
+                <p className="text-[24px] font-semibold text-[#0A2352] mt-1 leading-tight">
                   {summaryStats.filledABCD} / {summaryStats.totalABCD}
                 </p>
               </div>
@@ -534,7 +534,7 @@ const DistribusiBebanPage = () => {
                 <p className="text-[12.5px] font-medium text-[#51607A]">
                   Dosen terlibat
                 </p>
-                <p className="text-[24px] font-extrabold text-[#0A2352] mt-1 leading-tight">
+                <p className="text-[24px] font-semibold text-[#0A2352] mt-1 leading-tight">
                   {summaryStats.lecturersCount}
                 </p>
               </div>
@@ -544,7 +544,7 @@ const DistribusiBebanPage = () => {
                   Kelas E belum diisi
                 </p>
                 <p
-                  className={`text-[24px] font-extrabold mt-1 leading-tight ${
+                  className={`text-[24px] font-semibold mt-1 leading-tight ${
                     summaryStats.unfilledE === 0
                       ? 'text-[#0E5A2B]'
                       : 'text-[#854D0E]'

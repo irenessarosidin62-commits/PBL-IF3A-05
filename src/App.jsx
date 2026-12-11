@@ -57,7 +57,7 @@ function App() {
           </Route>
 
           <Route element={<ProtectedRoute allowedRole="Sekjur" />}>
-            <Route path="/sekjur" element={<AnalisisGapSekjurPage />} />
+            <Route path="/sekjur" element={<KelolaSdmSekjurPage />} />
             <Route path="/sekjur/kelola-sdm" element={<KelolaSdmSekjurPage />} />
             <Route path="/sekjur/distribusi-beban" element={<DistribusiBebanPage />} />
             <Route path="/sekjur/pemetaan-dosen-wali" element={<PemetaanDosenWaliPage />} />

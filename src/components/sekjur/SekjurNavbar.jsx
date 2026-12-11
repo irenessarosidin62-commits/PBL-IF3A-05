@@ -95,7 +95,7 @@ const SekjurNavbar = ({ isSidebarOpen, onToggleSidebar }) => {
           <button
             type="button"
             onClick={() => setIsProfileOpen(!isProfileOpen)}
-            className="flex items-center gap-2.5 bg-white/10 hover:bg-white/15 border border-white/15 pl-1.5 pr-4 py-1.5 rounded-full transition-all focus:outline-none focus:ring-2 focus:ring-[#FFB020] cursor-pointer"
+            className="flex items-center gap-2.5 bg-white/10 hover:bg-white/15 border border-white/15 pl-1.5 pr-4 py-1.5 rounded-full transition-all focus:outline-none focus:ring-2 focus:ring-[#1B4FD8] focus:ring-offset-2 focus:ring-offset-[#0A2352] cursor-pointer"
             aria-expanded={isProfileOpen}
             aria-haspopup="true"
             title="Menu Profil"
@@ -143,7 +143,7 @@ const SekjurNavbar = ({ isSidebarOpen, onToggleSidebar }) => {
                   role="menuitem"
                 >
                   <LogOut size={15} strokeWidth={2.2} />
-                  <span>Keluar dari Akun</span>
+                  <span>Keluar</span>
                 </button>
               </div>
             </div>

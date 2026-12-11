@@ -236,7 +236,7 @@ const KelolaSdmSekjurPage = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#F3F6FB] flex flex-col font-sans text-[#0F1B33]">
+    <div className="min-h-screen bg-[#F3F6FB] flex flex-col font-sans text-[#0F1B33] overflow-x-clip">
       {/* Toast Notification */}
       <Toast
         message={toast.message}
@@ -258,11 +258,11 @@ const KelolaSdmSekjurPage = () => {
           onSelectMenu={(menuId) => setActiveMenu(menuId)}
         />
 
-        <main className="flex-1 min-w-0 transition-all duration-300 ease-in-out pl-4 pr-6 sm:pl-6 sm:pr-10 lg:pl-8 lg:pr-12 py-6 sm:py-8 w-full">
-          <div className="w-full max-w-[1200px] mx-auto space-y-6">
+        <main className="flex-1 min-w-0 transition-all duration-300 ease-in-out px-4 sm:px-6 lg:px-8 py-6 sm:py-8 w-full">
+          <div className="w-full max-w-[1240px] mx-auto space-y-6">
             {/* Page Heading & Top Import/Export Actions */}
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-              <div>
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+              <div className="min-w-0">
                 <h2 className="text-2xl sm:text-[27px] font-bold text-[#0A2352] tracking-tight leading-tight">
                   Kelola SDM Jurusan
                 </h2>
@@ -271,11 +271,11 @@ const KelolaSdmSekjurPage = () => {
                 </p>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+              <div className="flex flex-wrap sm:flex-nowrap items-center gap-2.5 shrink-0">
                 <button
                   type="button"
                   onClick={() => setIsImportOpen(true)}
-                  className="h-[40px] px-4 bg-[#FFB020] hover:bg-[#EAA11A] text-[#0A2352] font-bold text-[13.5px] rounded-[10px] shadow-xs inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                  className="h-[42px] px-4 bg-[#FFB020] hover:bg-[#EAA11A] text-[#0A2352] font-bold text-[13.5px] rounded-[10px] shadow-xs inline-flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
                 >
                   <Upload size={16} strokeWidth={2.3} />
                   <span>Import Excel</span>
@@ -284,7 +284,7 @@ const KelolaSdmSekjurPage = () => {
                 <button
                   type="button"
                   onClick={handleExportExcel}
-                  className="h-[40px] px-4 bg-[#FFB020] hover:bg-[#EAA11A] text-[#0A2352] font-bold text-[13.5px] rounded-[10px] shadow-xs inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                  className="h-[42px] px-4 bg-[#FFB020] hover:bg-[#EAA11A] text-[#0A2352] font-bold text-[13.5px] rounded-[10px] shadow-xs inline-flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
                 >
                   <Download size={16} strokeWidth={2.3} />
                   <span>Export Excel</span>
@@ -298,7 +298,7 @@ const KelolaSdmSekjurPage = () => {
                 <p className="text-[12.5px] font-medium text-[#51607A]">
                   Prodi di jurusan
                 </p>
-                <p className="text-[24px] font-extrabold text-[#0A2352] mt-1 leading-tight">
+                <p className="text-[24px] font-semibold text-[#0A2352] mt-1 leading-tight">
                   {prodiList.length}
                 </p>
               </div>
@@ -307,7 +307,7 @@ const KelolaSdmSekjurPage = () => {
                 <p className="text-[12.5px] font-medium text-[#51607A]">
                   KPS sudah ditetapkan
                 </p>
-                <p className="text-[24px] font-extrabold text-[#0A2352] mt-1 leading-tight">
+                <p className="text-[24px] font-semibold text-[#0A2352] mt-1 leading-tight">
                   {assignedKpsCount} / {prodiList.length}
                 </p>
               </div>
@@ -316,7 +316,7 @@ const KelolaSdmSekjurPage = () => {
                 <p className="text-[12.5px] font-medium text-[#51607A]">
                   TU aktif
                 </p>
-                <p className="text-[24px] font-extrabold text-[#0A2352] mt-1 leading-tight">
+                <p className="text-[24px] font-semibold text-[#0A2352] mt-1 leading-tight">
                   {activeTuCount}
                 </p>
               </div>
@@ -325,7 +325,7 @@ const KelolaSdmSekjurPage = () => {
                 <p className="text-[12.5px] font-medium text-[#51607A]">
                   Sekjur (posisi sama)
                 </p>
-                <p className="text-[24px] font-extrabold text-[#0A2352] mt-1 leading-tight">
+                <p className="text-[24px] font-semibold text-[#0A2352] mt-1 leading-tight">
                   2
                 </p>
               </div>
@@ -346,28 +346,28 @@ const KelolaSdmSekjurPage = () => {
                 <button
                   type="button"
                   onClick={() => setIsAddProdiOpen(true)}
-                  className="h-[38px] px-4 bg-[#FFB020] hover:bg-[#EAA11A] text-[#0A2352] font-bold text-[13px] rounded-[9px] shadow-xs inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0 self-start sm:self-auto"
+                  className="h-[42px] px-4.5 bg-[#1B4FD8] hover:bg-[#153EB5] text-white font-bold text-[13.5px] rounded-[10px] shadow-xs inline-flex items-center justify-center gap-2 transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#1B4FD8] shrink-0 self-start sm:self-auto whitespace-nowrap"
                 >
-                  <Plus size={15} strokeWidth={2.5} />
+                  <Plus size={17} strokeWidth={2.5} />
                   <span>Tambah Prodi</span>
                 </button>
               </div>
 
               <div className="border border-[#E2E8F0] rounded-[12px] overflow-hidden bg-white">
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse text-[13.5px]">
+                  <table className="w-full min-w-[640px] text-left border-collapse text-[13.5px]">
                     <thead>
                       <tr className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[#51607A] font-bold text-[11.5px] uppercase tracking-wider">
                         <th scope="col" className="py-3.5 px-4 w-24">
                           KODE
                         </th>
-                        <th scope="col" className="py-3.5 px-4 min-w-[210px]">
+                        <th scope="col" className="py-3.5 px-4 min-w-[200px]">
                           PROGRAM STUDI
                         </th>
-                        <th scope="col" className="py-3.5 px-4 min-w-[240px]">
+                        <th scope="col" className="py-3.5 px-4 min-w-[220px]">
                           KPS
                         </th>
-                        <th scope="col" className="py-3.5 px-4 w-28">
+                        <th scope="col" className="py-3.5 px-4 w-32">
                           AKSI
                         </th>
                       </tr>
@@ -430,28 +430,28 @@ const KelolaSdmSekjurPage = () => {
                   onClick={() =>
                     setTuDialogState({ isOpen: true, mode: 'add', item: null })
                   }
-                  className="h-[38px] px-4 bg-[#FFB020] hover:bg-[#EAA11A] text-[#0A2352] font-bold text-[13px] rounded-[9px] shadow-xs inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0 self-start sm:self-auto"
+                  className="h-[42px] px-4.5 bg-[#1B4FD8] hover:bg-[#153EB5] text-white font-bold text-[13.5px] rounded-[10px] shadow-xs inline-flex items-center justify-center gap-2 transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#1B4FD8] shrink-0 self-start sm:self-auto whitespace-nowrap"
                 >
-                  <Plus size={15} strokeWidth={2.5} />
+                  <Plus size={17} strokeWidth={2.5} />
                   <span>Tambah TU</span>
                 </button>
               </div>
 
               <div className="border border-[#E2E8F0] rounded-[12px] overflow-hidden bg-white">
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse text-[13.5px]">
+                  <table className="w-full min-w-[620px] text-left border-collapse text-[13.5px]">
                     <thead>
                       <tr className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[#51607A] font-bold text-[11.5px] uppercase tracking-wider">
-                        <th scope="col" className="py-3.5 px-4 min-w-[180px]">
+                        <th scope="col" className="py-3.5 px-4 min-w-[160px]">
                           PENEMPATAN
                         </th>
-                        <th scope="col" className="py-3.5 px-4 min-w-[200px]">
+                        <th scope="col" className="py-3.5 px-4 min-w-[180px]">
                           NAMA
                         </th>
                         <th scope="col" className="py-3.5 px-4 w-32">
                           STATUS
                         </th>
-                        <th scope="col" className="py-3.5 px-4 w-28">
+                        <th scope="col" className="py-3.5 px-4 w-32">
                           AKSI
                         </th>
                       </tr>
