@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { Loader2 } from 'lucide-react';
 
 const DeleteFormDialog = ({
@@ -51,9 +52,9 @@ const DeleteFormDialog = ({
 
   if (!isOpen || !form) return null;
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-[#0A2352]/60 animate-fade-in"
+      className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-[#0A2352]/60 backdrop-blur-[1px] animate-fade-in"
       role="dialog"
       aria-modal="true"
       aria-labelledby="delete-form-title"
@@ -91,7 +92,8 @@ const DeleteFormDialog = ({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
 

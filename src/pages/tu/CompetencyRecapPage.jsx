@@ -1,19 +1,20 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useLocation } from 'react-router-dom';
-import { ChevronDown, ChevronUp } from 'lucide-react';
+import { ChevronDown, ChevronUp, Loader2 } from 'lucide-react';
 import TuLayout from '../../components/tu/TuLayout';
 import Toast from '../../components/common/Toast';
+import { useAuth } from '../../context/AuthContext';
 import {
   ACADEMIC_YEARS,
   SEMESTERS,
   CURRICULUMS,
-  RECAP_STATUS
+  RECAP_STATUS,
+  extractJurusanFromUnit,
+  getProdiByJurusan
 } from '../../constants/competencyConstants';
 import {
-  TEACHER_COURSES,
-  INITIAL_TEACHER_RECAP,
   ADVISOR_COLUMNS,
-  INITIAL_ADVISOR_RECAP,
+  fetchCompetencyRecap,
   calculateAverage,
   exportRecapToExcel
 } from '../../services/competencyService';
@@ -41,7 +42,7 @@ const FilterDropdown = ({ label, options, value, onChange }) => {
       <button
         type="button"
         onClick={() => setIsOpen((prev) => !prev)}
-        className={`w-full sm:w-[180px] h-[44px] bg-white border rounded-[10px] px-3.5 flex items-center justify-between text-[13px] font-semibold text-ink transition-all cursor-pointer focus:outline-none focus:ring-2 focus:ring-royal-blue/30 ${
+        className={`w-full sm:w-[200px] h-[44px] bg-white border rounded-[10px] px-3.5 flex items-center justify-between text-[13px] font-semibold text-ink transition-all cursor-pointer focus:outline-none focus:ring-2 focus:ring-royal-blue/30 ${
           isOpen ? 'border-royal-blue' : 'border-line'
         }`}
         aria-expanded={isOpen}
@@ -56,7 +57,7 @@ const FilterDropdown = ({ label, options, value, onChange }) => {
 
       {isOpen && (
         <div
-          className="absolute left-0 mt-1.5 w-full sm:w-[180px] bg-white border border-line rounded-[12px] p-1.5 shadow-lg z-20 animate-fade-in space-y-1"
+          className="absolute left-0 mt-1.5 min-w-full w-max max-w-[320px] bg-white border border-line rounded-[12px] p-1.5 shadow-lg z-20 animate-fade-in space-y-1 max-h-72 overflow-y-auto"
           role="listbox"
         >
           {options.map((opt) => {
@@ -72,7 +73,7 @@ const FilterDropdown = ({ label, options, value, onChange }) => {
                 className={`w-full text-left px-3 py-2 text-[13px] rounded-[8px] transition-colors cursor-pointer ${
                   isSelected
                     ? 'bg-tint border border-royal-blue text-ink font-semibold'
-                    : 'text-slate hover:text-ink hover:bg-slate/5 font-semibold border border-transparent'
+                    : 'text-slate hover:text-ink hover:bg-slate/5 font-normal border border-transparent'
                 }`}
                 role="option"
                 aria-selected={isSelected}
@@ -89,8 +90,12 @@ const FilterDropdown = ({ label, options, value, onChange }) => {
 
 const CompetencyRecapPage = () => {
   const location = useLocation();
+  const { user } = useAuth();
+  const userJurusan = extractJurusanFromUnit(user?.unit);
+  const prodiList = getProdiByJurusan(userJurusan);
 
   // Filter states
+  const [prodi, setProdi] = useState(prodiList[0]);
   const [academicYear, setAcademicYear] = useState('2026/2027');
   const [semester, setSemester] = useState('Ganjil');
   const [curriculum, setCurriculum] = useState('Kurikulum 2026');
@@ -98,12 +103,19 @@ const CompetencyRecapPage = () => {
   // Role Tab: 'Dosen pengajar' | 'Dosen wali'
   const [activeTab, setActiveTab] = useState('Dosen pengajar');
 
+  // Recap data from backend
+  const [teacherCourses, setTeacherCourses] = useState([]);
+  const [teacherRecap, setTeacherRecap] = useState([]);
+  const [advisorRecap, setAdvisorRecap] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+
   // Toast
   const [toast, setToast] = useState({ message: '', type: 'success' });
 
   // If navigated from "Lihat rekap" with state
   useEffect(() => {
     if (location.state) {
+      if (location.state.prodi) setProdi(location.state.prodi);
       if (location.state.academicYear) setAcademicYear(location.state.academicYear);
       if (location.state.semester) setSemester(location.state.semester);
       if (location.state.curriculum) setCurriculum(location.state.curriculum);
@@ -114,13 +126,41 @@ const CompetencyRecapPage = () => {
     setToast({ message, type });
   };
 
+  const loadRecap = useCallback(async () => {
+    setIsLoading(true);
+    try {
+      const data = await fetchCompetencyRecap({
+        jurusan: userJurusan,
+        prodi,
+        academicYear,
+        semester,
+        curriculum
+      });
+      setTeacherCourses(data.courses);
+      setTeacherRecap(data.teacherRecap);
+      setAdvisorRecap(data.advisorRecap);
+    } catch (err) {
+      showToast(err?.message || 'Gagal memuat data rekap kompetensi.', 'error');
+    } finally {
+      setIsLoading(false);
+    }
+  }, [userJurusan, prodi, academicYear, semester, curriculum]);
+
+  useEffect(() => {
+    loadRecap();
+  }, [loadRecap]);
+
   const handleExport = () => {
     try {
       exportRecapToExcel({
         role: activeTab,
+        prodi,
         academicYear,
         semester,
-        curriculum
+        curriculum,
+        courses: teacherCourses,
+        teacherRecap,
+        advisorRecap
       });
       showToast(`Rekap kompetensi (${activeTab}) berhasil diekspor ke Excel.`);
     } catch {
@@ -152,13 +192,19 @@ const CompetencyRecapPage = () => {
           Rekap Kompetensi
         </h2>
         <p className="text-[14px] sm:text-[15px] text-slate mt-1 font-normal">
-          Periksa hasil pengisian Dosen per periode dan peran.
+          Periksa hasil pengisian Dosen Jurusan <span className="font-semibold text-ink">{userJurusan}</span> per program studi, periode, dan peran.
         </p>
       </div>
 
       {/* Filter Row & Ekspor Excel */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
         <div className="flex flex-wrap items-center gap-3.5">
+          <FilterDropdown
+            label="Program Studi"
+            options={prodiList}
+            value={prodi}
+            onChange={setProdi}
+          />
           <FilterDropdown
             label="Tahun ajaran"
             options={ACADEMIC_YEARS}
@@ -216,16 +262,25 @@ const CompetencyRecapPage = () => {
 
       {/* Table Card */}
       <div key={activeTab} className="bg-white rounded-[14px] border border-line overflow-hidden shadow-2xs mb-4 animate-fade-in">
+        {isLoading ? (
+          <div className="py-16 px-6 flex flex-col items-center justify-center text-slate">
+            <Loader2 size={28} className="animate-spin text-royal-blue mb-3" />
+            <p className="text-[14px] font-medium">Memuat data rekap kompetensi...</p>
+          </div>
+        ) : (
         <div className="overflow-x-auto">
           {activeTab === 'Dosen pengajar' ? (
             /* TAB 1: Dosen Pengajar Table (Gambar 6) */
             <table className="w-full text-left border-collapse min-w-[800px]">
               <thead>
                 <tr className="border-b border-line bg-white text-slate">
+                  <th scope="col" className="py-3.5 px-4 text-[13px] font-bold text-center whitespace-nowrap w-14">
+                    No
+                  </th>
                   <th scope="col" className="py-3.5 px-6 text-[13px] font-bold whitespace-nowrap">
                     Dosen
                   </th>
-                  {TEACHER_COURSES.map((course) => (
+                  {teacherCourses.map((course) => (
                     <th key={course} scope="col" className="py-3.5 px-4 text-[13px] font-bold text-center whitespace-nowrap">
                       {course}
                     </th>
@@ -239,12 +294,23 @@ const CompetencyRecapPage = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-line/70">
-                {INITIAL_TEACHER_RECAP.map((row) => {
+                {teacherRecap.length === 0 ? (
+                  <tr>
+                    <td colSpan={teacherCourses.length + 4} className="py-12 px-6 text-center text-[14px] text-slate">
+                      Belum ada data rekap dosen pengajar untuk periode dan kurikulum ini.
+                    </td>
+                  </tr>
+                ) : teacherRecap.map((row, index) => {
                   const avg = calculateAverage(row.scores);
                   const isFilled = row.status === RECAP_STATUS.FILLED;
 
                   return (
                     <tr key={row.id} className="hover:bg-slate/5 transition-colors">
+                      {/* No */}
+                      <td className="py-4 px-4 text-center text-[14px] font-semibold text-slate whitespace-nowrap">
+                        {index + 1}
+                      </td>
+
                       {/* Dosen (Nama + NIP) */}
                       <td className="py-4 px-6 whitespace-nowrap">
                         <div className="text-[14px] font-bold text-ink leading-tight">
@@ -256,7 +322,7 @@ const CompetencyRecapPage = () => {
                       </td>
 
                       {/* Score per Course */}
-                      {TEACHER_COURSES.map((course) => {
+                      {teacherCourses.map((course) => {
                         const val = row.scores && row.scores[course] !== undefined ? row.scores[course] : null;
                         return (
                           <td key={course} className={`py-4 px-4 text-center text-[14px] ${getTeacherScoreColor(val)}`}>
@@ -292,6 +358,9 @@ const CompetencyRecapPage = () => {
             <table className="w-full text-left border-collapse min-w-[800px]">
               <thead>
                 <tr className="border-b border-line bg-white text-slate">
+                  <th scope="col" className="py-3.5 px-4 text-[13px] font-bold text-center whitespace-nowrap w-14">
+                    No
+                  </th>
                   <th scope="col" className="py-3.5 px-6 text-[13px] font-bold whitespace-nowrap">
                     Dosen
                   </th>
@@ -309,12 +378,23 @@ const CompetencyRecapPage = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-line/70">
-                {INITIAL_ADVISOR_RECAP.map((row) => {
+                {advisorRecap.length === 0 ? (
+                  <tr>
+                    <td colSpan={ADVISOR_COLUMNS.length + 4} className="py-12 px-6 text-center text-[14px] text-slate">
+                      Belum ada data rekap dosen wali untuk periode dan kurikulum ini.
+                    </td>
+                  </tr>
+                ) : advisorRecap.map((row, index) => {
                   const avg = calculateAverage(row.scores);
                   const isFilled = row.status === RECAP_STATUS.FILLED;
 
                   return (
                     <tr key={row.id} className="hover:bg-slate/5 transition-colors">
+                      {/* No */}
+                      <td className="py-4 px-4 text-center text-[14px] font-semibold text-slate whitespace-nowrap">
+                        {index + 1}
+                      </td>
+
                       {/* Dosen (Nama + NIP) */}
                       <td className="py-4 px-6 whitespace-nowrap">
                         <div className="text-[14px] font-bold text-ink leading-tight">
@@ -359,6 +439,7 @@ const CompetencyRecapPage = () => {
             </table>
           )}
         </div>
+        )}
       </div>
 
       {/* Legenda Skala Bawah Tabel (Menyesuaikan Tab Aktif) */}

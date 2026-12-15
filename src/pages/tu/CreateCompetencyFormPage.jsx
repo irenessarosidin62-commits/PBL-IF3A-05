@@ -1,18 +1,21 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { ChevronDown, ChevronUp, AlertCircle } from 'lucide-react';
+import { ChevronDown, ChevronUp, AlertCircle, Loader2 } from 'lucide-react';
 import TuLayout from '../../components/tu/TuLayout';
+import AdvisorImportDialog from '../../components/tu/AdvisorImportDialog';
 import Toast from '../../components/common/Toast';
 import DatePicker from '../../components/common/DatePicker';
 import DeskripsiMataKuliahPopup from '../../components/common/DeskripsiMataKuliahPopup';
+import { useAuth } from '../../context/AuthContext';
 import {
   ACADEMIC_YEARS,
   SEMESTERS,
   CURRICULUMS,
-  ADVISOR_ASPECTS
+  ADVISOR_ASPECTS,
+  extractJurusanFromUnit,
+  getProdiByJurusan
 } from '../../constants/competencyConstants';
-import { createForm } from '../../services/competencyService';
-import { getFilteredMataKuliah } from '../../data/mataKuliah';
+import { createForm, updateForm, fetchKpsCoursesForForm } from '../../services/competencyService';
 
 // Custom dropdown for Tahun Ajaran, Semester, Kurikulum
 const FilterDropdown = ({ label, placeholder, options, value, onChange }) => {
@@ -54,7 +57,7 @@ const FilterDropdown = ({ label, placeholder, options, value, onChange }) => {
 
       {isOpen && (
         <div
-          className="absolute left-0 mt-1.5 w-full bg-white border border-line rounded-[12px] p-1.5 shadow-lg z-30 animate-fade-in space-y-1"
+          className="absolute left-0 mt-1.5 min-w-full w-max max-w-[320px] bg-white border border-line rounded-[12px] p-1.5 shadow-lg z-30 animate-fade-in space-y-1 max-h-72 overflow-y-auto"
           role="listbox"
         >
           {options.map((opt) => {
@@ -70,7 +73,7 @@ const FilterDropdown = ({ label, placeholder, options, value, onChange }) => {
                 className={`w-full text-left px-3 py-2 text-[13px] rounded-[8px] transition-colors cursor-pointer ${
                   isSelected
                     ? 'bg-tint border border-royal-blue text-ink font-semibold'
-                    : 'text-slate hover:text-ink hover:bg-slate/5 font-semibold border border-transparent'
+                    : 'text-slate hover:text-ink hover:bg-slate/5 font-normal border border-transparent'
                 }`}
                 role="option"
                 aria-selected={isSelected}
@@ -88,18 +91,29 @@ const FilterDropdown = ({ label, placeholder, options, value, onChange }) => {
 const CreateCompetencyFormPage = () => {
   const navigate = useNavigate();
   const location = useLocation();
+  const { user } = useAuth();
+  const userJurusan = extractJurusanFromUnit(user?.unit);
+  const prodiList = getProdiByJurusan(userJurusan);
+  const defaultProdi = prodiList[0];
 
   // Form filter states
+  const [prodi, setProdi] = useState(defaultProdi);
   const [academicYear, setAcademicYear] = useState('2026/2027');
   const [semester, setSemester] = useState('Ganjil');
   const [curriculum, setCurriculum] = useState('Kurikulum 2026');
   const [startDate, setStartDate] = useState('01/10/2026');
   const [endDate, setEndDate] = useState('30/10/2026');
 
-  // Form generated courses state
-  const [isFormFormed, setIsFormFormed] = useState(false);
+  // Form generated courses state (loaded automatically from KPS curriculum data)
+  const [editFormId, setEditFormId] = useState(null);
+  const [isFormFormed, setIsFormFormed] = useState(true);
   const [generatedCourses, setGeneratedCourses] = useState([]);
+  const [isLoadingCourses, setIsLoadingCourses] = useState(false);
   const [validationError, setValidationError] = useState('');
+
+  // Section B Advisor Competency aspects (default fixed, can be updated via Excel import)
+  const [advisorAspects, setAdvisorAspects] = useState(ADVISOR_ASPECTS);
+  const [isAdvisorImportOpen, setIsAdvisorImportOpen] = useState(false);
 
   // Active popup course description (code of open popup, null if closed)
   const [activeCourseDesc, setActiveCourseDesc] = useState(null);
@@ -115,19 +129,66 @@ const CreateCompetencyFormPage = () => {
     setToast({ message, type });
   };
 
-  // If navigated with editForm from state
+  const loadKpsCourses = useCallback(async ({ pr, year, sem, curr, fallbackCourses = null }) => {
+    setIsLoadingCourses(true);
+    try {
+      const courses = await fetchKpsCoursesForForm({
+        jurusan: userJurusan,
+        prodi: pr,
+        academicYear: year,
+        semester: sem,
+        curriculum: curr
+      });
+      if (courses.length === 0 && Array.isArray(fallbackCourses) && fallbackCourses.length > 0) {
+        setGeneratedCourses(fallbackCourses);
+      } else {
+        setGeneratedCourses(courses);
+      }
+      setIsFormFormed(true);
+      return courses;
+    } catch (err) {
+      if (Array.isArray(fallbackCourses)) {
+        setGeneratedCourses(fallbackCourses);
+      } else {
+        showToast(err?.message || 'Gagal memuat mata kuliah KPS.', 'error');
+      }
+      return [];
+    } finally {
+      setIsLoadingCourses(false);
+    }
+  }, [userJurusan]);
+
+  // Load courses on mount or when navigated with editForm
   useEffect(() => {
     if (location.state?.editForm) {
       const f = location.state.editForm;
-      setAcademicYear(f.academicYear || '2026/2027');
-      setSemester(f.semester || 'Ganjil');
-      setCurriculum(f.curriculum || 'Kurikulum 2026');
+      const nextProdi = f.prodi || defaultProdi;
+      const nextYear = f.academicYear || '2026/2027';
+      const nextSem = f.semester || 'Ganjil';
+      const nextCurr = f.curriculum || 'Kurikulum 2026';
+      setEditFormId(f.id || null);
+      setProdi(nextProdi);
+      setAcademicYear(nextYear);
+      setSemester(nextSem);
+      setCurriculum(nextCurr);
       setStartDate(f.startDate || '01/10/2026');
       setEndDate(f.endDate || '30/10/2026');
-      setGeneratedCourses(f.courses || []);
-      setIsFormFormed(true);
+      loadKpsCourses({
+        pr: nextProdi,
+        year: nextYear,
+        sem: nextSem,
+        curr: nextCurr,
+        fallbackCourses: f.courses || []
+      });
+    } else {
+      loadKpsCourses({
+        pr: defaultProdi,
+        year: '2026/2027',
+        sem: 'Ganjil',
+        curr: 'Kurikulum 2026'
+      });
     }
-  }, [location.state]);
+  }, [location.state, defaultProdi, loadKpsCourses]);
 
   const toggleAccordion = (code) => {
     setOpenAccordions((prev) => ({
@@ -137,7 +198,7 @@ const CreateCompetencyFormPage = () => {
   };
 
   // Handle "Bentuk Form" click
-  const handleGenerateForm = () => {
+  const handleGenerateForm = async () => {
     setValidationError('');
     setActiveCourseDesc(null);
 
@@ -184,20 +245,18 @@ const CreateCompetencyFormPage = () => {
       return;
     }
 
-    // Filter mata kuliah dari single source of truth data bersama
-    const courses = getFilteredMataKuliah({
-      academicYear,
-      semester,
-      curriculum
+    // Ambil mata kuliah dari data kurikulum yang dikelola KPS di backend
+    const courses = await loadKpsCourses({
+      pr: prodi,
+      year: academicYear,
+      sem: semester,
+      curr: curriculum
     });
 
-    setGeneratedCourses(courses);
-    setIsFormFormed(true);
-
     if (courses.length > 0) {
-      showToast(`Form berhasil dibentuk dari data kurikulum semester ${semester.toLowerCase()}.`);
+      showToast(`Form berhasil dibentuk dari data kurikulum KPS ${prodi} semester ${semester.toLowerCase()}.`);
     } else {
-      showToast(`Tidak ada mata kuliah untuk kurikulum ${curriculum} semester ${semester.toLowerCase()}.`, 'warning');
+      showToast(`Tidak ada mata kuliah KPS untuk prodi ${prodi} (${curriculum} semester ${semester.toLowerCase()}).`, 'warning');
     }
   };
 
@@ -206,20 +265,27 @@ const CreateCompetencyFormPage = () => {
     setValidationError('');
 
     if (!isFormFormed || generatedCourses.length === 0) {
-      setValidationError('Pilih periode dan kurikulum, lalu tekan Bentuk Form terlebih dahulu.');
+      setValidationError('Pilih program studi, periode, dan kurikulum, lalu tekan Bentuk Form terlebih dahulu.');
       return;
     }
 
     setIsSubmitting(true);
     try {
-      await createForm({
+      const payload = {
+        jurusan: userJurusan,
+        prodi,
         academicYear,
         semester,
         curriculum,
         startDate,
         endDate,
         courses: generatedCourses
-      });
+      };
+      if (editFormId) {
+        await updateForm(editFormId, payload);
+      } else {
+        await createForm(payload);
+      }
       showToast('Formulir kompetensi berhasil disimpan sebagai draf.');
       setTimeout(() => {
         navigate('/tu');
@@ -239,7 +305,7 @@ const CreateCompetencyFormPage = () => {
           Buat Form Kompetensi
         </h2>
         <p className="text-[14px] sm:text-[15px] text-slate mt-1 font-normal">
-          Pilih periode dan kurikulum, lalu sistem membentuk form dari mata kuliah semester terkait.
+          Pilih program studi, periode, dan kurikulum pada Jurusan <span className="font-semibold text-ink">{userJurusan}</span> untuk membentuk form dari mata kuliah KPS.
         </p>
       </div>
 
@@ -253,7 +319,21 @@ const CreateCompetencyFormPage = () => {
 
       {/* Filter Row: SATU BARIS FILTER & DATE TERSTRUKTUR GRID */}
       <div className="bg-white rounded-[14px] border border-line p-5 shadow-2xs mb-8">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-[repeat(5,minmax(0,1fr))_auto] items-end gap-3.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-[1.5fr_0.9fr_0.75fr_1.1fr_1fr_1fr_auto] items-end gap-3">
+          {/* Program Studi */}
+          <div className="w-full min-w-0">
+            <FilterDropdown
+              label="Program Studi"
+              placeholder="Pilih program studi"
+              options={prodiList}
+              value={prodi}
+              onChange={(val) => {
+                setProdi(val);
+                loadKpsCourses({ pr: val, year: academicYear, sem: semester, curr: curriculum });
+              }}
+            />
+          </div>
+
           {/* Tahun ajaran */}
           <div className="w-full min-w-0">
             <FilterDropdown
@@ -263,7 +343,7 @@ const CreateCompetencyFormPage = () => {
               value={academicYear}
               onChange={(val) => {
                 setAcademicYear(val);
-                setIsFormFormed(false);
+                loadKpsCourses({ pr: prodi, year: val, sem: semester, curr: curriculum });
               }}
             />
           </div>
@@ -277,7 +357,7 @@ const CreateCompetencyFormPage = () => {
               value={semester}
               onChange={(val) => {
                 setSemester(val);
-                setIsFormFormed(false);
+                loadKpsCourses({ pr: prodi, year: academicYear, sem: val, curr: curriculum });
               }}
             />
           </div>
@@ -291,7 +371,7 @@ const CreateCompetencyFormPage = () => {
               value={curriculum}
               onChange={(val) => {
                 setCurriculum(val);
-                setIsFormFormed(false);
+                loadKpsCourses({ pr: prodi, year: academicYear, sem: semester, curr: val });
               }}
             />
           </div>
@@ -357,7 +437,12 @@ const CreateCompetencyFormPage = () => {
         </div>
 
         {/* Empty State vs Formed Table */}
-        {!isFormFormed ? (
+        {isLoadingCourses ? (
+          <div className="py-12 px-4 flex flex-col items-center justify-center text-slate border border-dashed border-line rounded-[12px] bg-ice/40 my-2">
+            <Loader2 size={24} className="animate-spin text-royal-blue mb-2" />
+            <p className="text-[14px] font-medium">Memuat mata kuliah dari kurikulum KPS...</p>
+          </div>
+        ) : !isFormFormed ? (
           <div className="py-12 px-4 text-center text-slate border border-dashed border-line rounded-[12px] bg-ice/40 my-2">
             <p className="text-[14px] font-medium">
               Pilih periode dan kurikulum, lalu tekan Bentuk Form
@@ -446,7 +531,7 @@ const CreateCompetencyFormPage = () => {
 
           <button
             type="button"
-            onClick={() => showToast('Fitur Import Excel aspek kompetensi dosen wali siap digunakan.')}
+            onClick={() => setIsAdvisorImportOpen(true)}
             className="h-[36px] px-4 bg-amber hover:bg-[#FFBA3D] active:scale-[0.98] text-amber-ink font-bold text-[13px] rounded-[8px] transition-all duration-200 cursor-pointer self-start sm:self-auto shrink-0 shadow-xs focus:outline-none focus:ring-2 focus:ring-amber"
           >
             Import Excel
@@ -455,7 +540,7 @@ const CreateCompetencyFormPage = () => {
 
         {/* 6 Accordions */}
         <div className="space-y-3.5 mt-4">
-          {ADVISOR_ASPECTS.map((aspect) => {
+          {advisorAspects.map((aspect) => {
             const isOpen = Boolean(openAccordions[aspect.code]);
 
             return (
@@ -537,6 +622,16 @@ const CreateCompetencyFormPage = () => {
           </button>
         </div>
       </div>
+
+      {/* Import Excel Dialog for Section B (Kompetensi Dosen Wali) */}
+      <AdvisorImportDialog
+        isOpen={isAdvisorImportOpen}
+        onClose={() => setIsAdvisorImportOpen(false)}
+        onSuccess={(importedAspects, count) => {
+          setAdvisorAspects(importedAspects);
+          showToast(`${count} aspek kompetensi dosen wali berhasil diimpor.`);
+        }}
+      />
 
       {/* Toast */}
       <Toast

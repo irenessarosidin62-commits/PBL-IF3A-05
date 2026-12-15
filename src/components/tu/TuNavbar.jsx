@@ -9,9 +9,16 @@ const TuNavbar = ({ onToggleSidebar }) => {
   const dropdownRef = useRef(null);
 
   const userName = user?.name || 'Irenessa Rosidin';
-  const userNik = user?.nipNik || user?.nip || user?.nik || '123456';
+  const userNik = user?.nik || user?.nipNik || user?.nip || '123456';
   const userRole = user?.role || 'Tata Usaha';
-  const userUnit = user?.unit || 'Tata Usaha';
+  const userUnit = user?.unit || 'Jurusan Teknik Informatika';
+  const initials = userName
+    .split(' ')
+    .filter(Boolean)
+    .map((n) => n[0])
+    .slice(0, 2)
+    .join('')
+    .toUpperCase();
 
   // Close when clicking outside or pressing Escape
   useEffect(() => {
@@ -39,7 +46,7 @@ const TuNavbar = ({ onToggleSidebar }) => {
   }, [isOpen]);
 
   return (
-    <header className="w-full bg-navy text-white sticky top-0 z-50 border-b border-navy-deep h-[74px]">
+    <header className="fixed top-0 left-0 right-0 z-50 w-full bg-navy text-white border-b border-white/10 h-[74px]">
       <div className="w-full px-4 sm:px-8 h-full flex items-center justify-between">
         {/* Brand Left + Hamburger */}
         <div className="flex items-center gap-3 sm:gap-4">
@@ -80,7 +87,7 @@ const TuNavbar = ({ onToggleSidebar }) => {
             title="Menu Profil"
           >
             <div className="w-7 h-7 rounded-full bg-amber text-amber-ink font-bold text-xs flex items-center justify-center">
-              IR
+              {initials}
             </div>
             <span className="text-[14px] font-semibold text-white">
               Profil Saya
@@ -95,7 +102,7 @@ const TuNavbar = ({ onToggleSidebar }) => {
             >
               <div className="flex items-start gap-3 pb-3 border-b border-line">
                 <div className="w-10 h-10 rounded-full bg-amber text-amber-ink font-extrabold text-sm flex items-center justify-center shrink-0">
-                  IR
+                  {initials}
                 </div>
                 <div className="flex-1">
                   <h3 className="text-[15px] font-bold text-navy leading-tight">

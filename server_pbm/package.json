@@ -6,7 +6,8 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
-    "seed": "node database/seedUsers.js"
+    "seed": "node database/seedUsers.js",
+    "seed:tu": "node database/seedTu.js"
   },
   "keywords": [],
   "author": "",
