@@ -96,6 +96,61 @@ CREATE TABLE IF NOT EXISTS nilai_kompetensi_pengajar (
   FOREIGN KEY (user_id) REFERENCES pengguna(id) ON DELETE SET NULL
 );
 
+CREATE TABLE IF NOT EXISTS kategori_ruang (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(100) NOT NULL UNIQUE,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS sarana_prasarana (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  code VARCHAR(50) NOT NULL UNIQUE,
+  name VARCHAR(150) NOT NULL,
+  category VARCHAR(100) NOT NULL,
+  facilities TEXT NULL,
+  capacity INT NOT NULL,
+  building VARCHAR(120) NOT NULL,
+  floor INT NOT NULL,
+  status ENUM('tersedia', 'bermasalah', 'rusak', 'sewa_kerja_sama') NOT NULL DEFAULT 'tersedia',
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS kompetensi_laboran (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  user_id INT NOT NULL,
+  jurusan VARCHAR(100) NOT NULL DEFAULT 'Teknik Informatika',
+  prodi VARCHAR(120) NOT NULL,
+  academic_year VARCHAR(20) NOT NULL,
+  semester ENUM('Ganjil', 'Genap') NOT NULL,
+  course_code VARCHAR(30) NOT NULL,
+  course_name VARCHAR(150) NOT NULL,
+  course_semester TINYINT NOT NULL,
+  sks TINYINT NOT NULL DEFAULT 3,
+  description TEXT NULL,
+  previous_score TINYINT NULL,
+  score TINYINT NULL,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uniq_laboran_course (user_id, academic_year, semester, prodi, course_code),
+  FOREIGN KEY (user_id) REFERENCES pengguna(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS status_prodi_laboran (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  user_id INT NOT NULL,
+  jurusan VARCHAR(100) NOT NULL DEFAULT 'Teknik Informatika',
+  academic_year VARCHAR(20) NOT NULL,
+  semester ENUM('Ganjil', 'Genap') NOT NULL,
+  prodi VARCHAR(120) NOT NULL,
+  is_skipped TINYINT(1) NOT NULL DEFAULT 0,
+  is_submitted TINYINT(1) NOT NULL DEFAULT 0,
+  submitted_at DATETIME NULL,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uniq_laboran_prodi_status (user_id, academic_year, semester, prodi),
+  FOREIGN KEY (user_id) REFERENCES pengguna(id) ON DELETE CASCADE
+);
+
 CREATE TABLE IF NOT EXISTS nilai_kompetensi_wali (
   id INT AUTO_INCREMENT PRIMARY KEY,
   form_id INT NULL,
@@ -117,4 +172,59 @@ CREATE TABLE IF NOT EXISTS nilai_kompetensi_wali (
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   FOREIGN KEY (form_id) REFERENCES formulir_kompetensi(id) ON DELETE SET NULL,
   FOREIGN KEY (user_id) REFERENCES pengguna(id) ON DELETE SET NULL
+);
+
+CREATE TABLE IF NOT EXISTS kategori_ruang (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(100) NOT NULL UNIQUE,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS sarana_prasarana (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  code VARCHAR(50) NOT NULL UNIQUE,
+  name VARCHAR(150) NOT NULL,
+  category VARCHAR(100) NOT NULL,
+  facilities TEXT NULL,
+  capacity INT NOT NULL,
+  building VARCHAR(120) NOT NULL,
+  floor INT NOT NULL,
+  status ENUM('tersedia', 'bermasalah', 'rusak', 'sewa_kerja_sama') NOT NULL DEFAULT 'tersedia',
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS kompetensi_laboran (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  user_id INT NOT NULL,
+  jurusan VARCHAR(100) NOT NULL DEFAULT 'Teknik Informatika',
+  prodi VARCHAR(120) NOT NULL,
+  academic_year VARCHAR(20) NOT NULL,
+  semester ENUM('Ganjil', 'Genap') NOT NULL,
+  course_code VARCHAR(30) NOT NULL,
+  course_name VARCHAR(150) NOT NULL,
+  course_semester TINYINT NOT NULL,
+  sks TINYINT NOT NULL DEFAULT 3,
+  description TEXT NULL,
+  previous_score TINYINT NULL,
+  score TINYINT NULL,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uniq_laboran_course (user_id, academic_year, semester, prodi, course_code),
+  FOREIGN KEY (user_id) REFERENCES pengguna(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS status_prodi_laboran (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  user_id INT NOT NULL,
+  jurusan VARCHAR(100) NOT NULL DEFAULT 'Teknik Informatika',
+  academic_year VARCHAR(20) NOT NULL,
+  semester ENUM('Ganjil', 'Genap') NOT NULL,
+  prodi VARCHAR(120) NOT NULL,
+  is_skipped TINYINT(1) NOT NULL DEFAULT 0,
+  is_submitted TINYINT(1) NOT NULL DEFAULT 0,
+  submitted_at DATETIME NULL,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uniq_laboran_prodi_status (user_id, academic_year, semester, prodi),
+  FOREIGN KEY (user_id) REFERENCES pengguna(id) ON DELETE CASCADE
 );

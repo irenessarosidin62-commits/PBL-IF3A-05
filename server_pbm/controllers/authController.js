@@ -61,7 +61,13 @@ const login = async (req, res) => {
     }
 
     const token = jwt.sign(
-      { id: user.id, role: user.role, nip: user.nip, name: user.name },
+      {
+        id: user.id,
+        role: user.role,
+        nip: user.nip,
+        name: user.name,
+        jurusan: user.jurusan || null,
+      },
       JWT_SECRET,
       { expiresIn: JWT_EXPIRES_IN }
     );

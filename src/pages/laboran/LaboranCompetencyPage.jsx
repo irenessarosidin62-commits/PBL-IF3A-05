@@ -145,6 +145,7 @@ const LaboranCompetencyPage = () => {
   const [coursesByProdi, setCoursesByProdi] = useState({});
   const [skippedProdis, setSkippedProdis] = useState({});
   const [submittedAt, setSubmittedAt] = useState(null);
+  const [serverDeadlineInfo, setServerDeadlineInfo] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
 
   // Read-only description tooltip popover
@@ -159,7 +160,8 @@ const LaboranCompetencyPage = () => {
     setToast({ message, type });
   };
 
-  const deadlineInfo = getPeriodDeadlineInfo(academicYear, semester);
+  const deadlineInfo =
+    serverDeadlineInfo || getPeriodDeadlineInfo(academicYear, semester);
   const isReadOnly = deadlineInfo.isExpired;
 
   const loadData = useCallback(async () => {
@@ -168,18 +170,18 @@ const LaboranCompetencyPage = () => {
       const data = await fetchLaboranCompetencyPeriod({
         academicYear,
         semester,
-        jurusan: userJurusan,
       });
       setProdiList(data.prodis);
       setCoursesByProdi(data.coursesByProdi);
       setSkippedProdis(data.skippedProdis || {});
       setSubmittedAt(data.submittedAt || null);
-    } catch {
-      showToast('Gagal memuat data kompetensi.', 'error');
+      setServerDeadlineInfo(data.deadlineInfo || null);
+    } catch (err) {
+      showToast(err.message || 'Gagal memuat data kompetensi.', 'error');
     } finally {
       setIsLoading(false);
     }
-  }, [academicYear, semester, userJurusan]);
+  }, [academicYear, semester]);
 
   useEffect(() => {
     loadData();
@@ -231,6 +233,7 @@ const LaboranCompetencyPage = () => {
 
   const handleAcademicYearChange = (nextYear) => {
     setAcademicYear(nextYear);
+    setServerDeadlineInfo(null);
     setCurrentStep(0);
     setSearchQuery('');
     setSelectedSemesterFilter('all');
@@ -239,6 +242,7 @@ const LaboranCompetencyPage = () => {
 
   const handleSemesterPeriodChange = (nextSemester) => {
     setSemester(nextSemester);
+    setServerDeadlineInfo(null);
     setCurrentStep(0);
     setSearchQuery('');
     setSelectedSemesterFilter('all');
