@@ -1,30 +1,50 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDown, Loader2 } from 'lucide-react';
-import { ROOM_CATEGORIES, STATUS_OPTIONS } from '../../constants/sarprasConstants';
+import {
+  DEFAULT_ROOM_CATEGORIES,
+  STATUS_OPTIONS,
+  getStatusMeta,
+} from '../../constants/sarprasConstants';
 
 const SarprasFormDialog = ({
   isOpen,
   mode = 'add', // 'add' | 'edit'
   initialData = null,
+  categories = DEFAULT_ROOM_CATEGORIES,
+  existingRooms = [],
   onClose,
   onSubmit,
-  isSubmitting = false
+  isSubmitting = false,
 }) => {
-  const [formData, setFormData] = useState({
-    code: '',
-    name: '',
-    category: 'Ruang kelas',
-    facilities: '',
-    building: 'Gedung Utama',
-    floor: 7,
-    capacity: 40,
-    status: 'tersedia'
+  const defaultCategory = categories[0] || 'Ruang kelas';
+
+  const [formData, setFormData] = useState(() => {
+    if (mode === 'edit' && initialData) {
+      return {
+        code: initialData.code || '',
+        name: initialData.name || '',
+        category: initialData.category || defaultCategory,
+        facilities: initialData.facilities || '',
+        building: initialData.building || 'Gedung Utama',
+        floor: initialData.floor ?? '',
+        capacity: initialData.capacity ?? '',
+        status: initialData.status || 'tersedia',
+      };
+    }
+    return {
+      code: '',
+      name: '',
+      category: defaultCategory,
+      facilities: '',
+      building: 'Gedung Utama',
+      floor: '',
+      capacity: '',
+      status: 'tersedia',
+    };
   });
 
   const [errors, setErrors] = useState({});
-
-  // Dropdown open states
   const [isCategoryOpen, setIsCategoryOpen] = useState(false);
   const [isStatusOpen, setIsStatusOpen] = useState(false);
 
@@ -35,40 +55,12 @@ const SarprasFormDialog = ({
 
   useEffect(() => {
     if (isOpen) {
-      if (mode === 'edit' && initialData) {
-        setFormData({
-          code: initialData.code || '',
-          name: initialData.name || '',
-          category: initialData.category || 'Ruang kelas',
-          facilities: initialData.facilities || '',
-          building: initialData.building || 'Gedung Utama',
-          floor: initialData.floor ?? 7,
-          capacity: initialData.capacity ?? 40,
-          status: initialData.status || 'tersedia'
-        });
-      } else {
-        setFormData({
-          code: '',
-          name: '',
-          category: 'Ruang kelas',
-          facilities: '',
-          building: 'Gedung Utama',
-          floor: '',
-          capacity: '',
-          status: 'tersedia'
-        });
-      }
-      setErrors({});
-      setIsCategoryOpen(false);
-      setIsStatusOpen(false);
-
       setTimeout(() => {
         firstInputRef.current?.focus();
       }, 50);
     }
-  }, [isOpen, mode, initialData]);
+  }, [isOpen]);
 
-  // Click outside to close dropdowns or dialog, handle Escape
   useEffect(() => {
     const handleClickOutside = (e) => {
       if (categoryRef.current && !categoryRef.current.contains(e.target)) {
@@ -108,7 +100,7 @@ const SarprasFormDialog = ({
     const { name, value } = e.target;
     setFormData((prev) => ({
       ...prev,
-      [name]: value
+      [name]: value,
     }));
     if (errors[name]) {
       setErrors((prev) => ({ ...prev, [name]: '' }));
@@ -117,9 +109,19 @@ const SarprasFormDialog = ({
 
   const validate = () => {
     const newErrors = {};
+    const trimmedCode = (formData.code || '').trim();
 
-    if (!formData.code || !formData.code.trim()) {
+    if (!trimmedCode) {
       newErrors.code = 'Kode ruang wajib diisi.';
+    } else {
+      const duplicate = existingRooms.some(
+        (r) =>
+          (mode !== 'edit' || r.id !== initialData?.id) &&
+          (r.code || '').trim().toLowerCase() === trimmedCode.toLowerCase()
+      );
+      if (duplicate) {
+        newErrors.code = `Kode ruang "${trimmedCode}" sudah digunakan. Gunakan kode lain.`;
+      }
     }
 
     if (!formData.name || !formData.name.trim()) {
@@ -135,13 +137,23 @@ const SarprasFormDialog = ({
     }
 
     const floorNum = Number(formData.floor);
-    if (formData.floor === '' || isNaN(floorNum) || floorNum <= 0 || !Number.isInteger(floorNum)) {
-      newErrors.floor = 'Lantai harus berupa bilangan bulat positif.';
+    if (
+      formData.floor === '' ||
+      Number.isNaN(floorNum) ||
+      floorNum <= 0 ||
+      !Number.isInteger(floorNum)
+    ) {
+      newErrors.floor = 'Lantai harus berupa angka lebih dari 0.';
     }
 
     const capNum = Number(formData.capacity);
-    if (formData.capacity === '' || isNaN(capNum) || capNum <= 0 || !Number.isInteger(capNum)) {
-      newErrors.capacity = 'Kapasitas harus berupa bilangan bulat positif.';
+    if (
+      formData.capacity === '' ||
+      Number.isNaN(capNum) ||
+      capNum <= 0 ||
+      !Number.isInteger(capNum)
+    ) {
+      newErrors.capacity = 'Kapasitas harus berupa angka lebih dari 0.';
     }
 
     if (!formData.status) {
@@ -158,7 +170,12 @@ const SarprasFormDialog = ({
     onSubmit(formData, setErrors);
   };
 
-  const currentStatusObj = STATUS_OPTIONS.find((s) => s.value === formData.status) || STATUS_OPTIONS[0];
+  const currentStatusObj = getStatusMeta(formData.status);
+
+  const categoryChoices =
+    formData.category && !categories.includes(formData.category)
+      ? [formData.category, ...categories]
+      : categories;
 
   const dialogContent = (
     <div
@@ -171,11 +188,13 @@ const SarprasFormDialog = ({
         ref={dialogRef}
         className="w-full max-w-[500px] max-h-[92vh] overflow-y-auto bg-white rounded-[16px] p-6 sm:p-7 shadow-2xl relative animate-scale-up text-ink"
       >
-        <h2 id="sarpras-dialog-title" className="text-[22px] font-bold text-navy mb-5">
+        <h2
+          id="sarpras-dialog-title"
+          className="text-[22px] font-bold text-navy mb-5"
+        >
           {mode === 'edit' ? 'Ubah data' : 'Tambah data'}
         </h2>
 
-        {/* Global submit error */}
         {errors.general && (
           <div className="mb-4 p-3 bg-danger/10 border border-danger/30 rounded-[10px] text-danger text-[13px] font-semibold">
             {errors.general}
@@ -185,7 +204,10 @@ const SarprasFormDialog = ({
         <form onSubmit={handleSubmit} className="space-y-4">
           {/* 1. Kode ruang */}
           <div>
-            <label htmlFor="code" className="block text-[13px] font-semibold text-ink mb-1.5">
+            <label
+              htmlFor="code"
+              className="block text-[13px] font-semibold text-ink mb-1.5"
+            >
               Kode ruang
             </label>
             <input
@@ -201,13 +223,18 @@ const SarprasFormDialog = ({
               }`}
             />
             {errors.code && (
-              <p className="text-danger text-[12px] mt-1 font-medium">{errors.code}</p>
+              <p className="text-danger text-[12px] mt-1 font-medium">
+                {errors.code}
+              </p>
             )}
           </div>
 
           {/* 2. Nama ruang */}
           <div>
-            <label htmlFor="name" className="block text-[13px] font-semibold text-ink mb-1.5">
+            <label
+              htmlFor="name"
+              className="block text-[13px] font-semibold text-ink mb-1.5"
+            >
               Nama ruang
             </label>
             <input
@@ -222,11 +249,13 @@ const SarprasFormDialog = ({
               }`}
             />
             {errors.name && (
-              <p className="text-danger text-[12px] mt-1 font-medium">{errors.name}</p>
+              <p className="text-danger text-[12px] mt-1 font-medium">
+                {errors.name}
+              </p>
             )}
           </div>
 
-          {/* 3. Kategori (Custom Dropdown) */}
+          {/* 3. Kategori (Dinamis dari Kelola Kategori Ruang) */}
           <div className="relative" ref={categoryRef}>
             <label className="block text-[13px] font-semibold text-ink mb-1.5">
               Kategori
@@ -250,12 +279,14 @@ const SarprasFormDialog = ({
               />
             </button>
             {errors.category && (
-              <p className="text-danger text-[12px] mt-1 font-medium">{errors.category}</p>
+              <p className="text-danger text-[12px] mt-1 font-medium">
+                {errors.category}
+              </p>
             )}
 
             {isCategoryOpen && (
-              <div className="absolute left-0 right-0 top-full mt-1.5 z-30 bg-white border border-line rounded-[10px] shadow-lg py-1 animate-fade-in overflow-hidden">
-                {ROOM_CATEGORIES.map((cat) => {
+              <div className="absolute left-0 right-0 top-full mt-1.5 z-30 bg-white border border-line rounded-[10px] shadow-lg py-1 max-h-56 overflow-y-auto animate-fade-in">
+                {categoryChoices.map((cat) => {
                   const isSelected = formData.category === cat;
                   return (
                     <button
@@ -271,7 +302,7 @@ const SarprasFormDialog = ({
                       className={`w-full px-3.5 py-2.5 text-left text-[13px] transition-colors flex items-center justify-between cursor-pointer ${
                         isSelected
                           ? 'bg-tint text-royal-blue font-semibold border-l-4 border-royal-blue'
-                          : 'text-ink hover:bg-slate/5'
+                          : 'text-ink font-normal hover:bg-slate/5'
                       }`}
                     >
                       <span>{cat}</span>
@@ -284,7 +315,10 @@ const SarprasFormDialog = ({
 
           {/* 4. Fasilitas */}
           <div>
-            <label htmlFor="facilities" className="block text-[13px] font-semibold text-ink mb-1.5">
+            <label
+              htmlFor="facilities"
+              className="block text-[13px] font-semibold text-ink mb-1.5"
+            >
               Fasilitas
             </label>
             <input
@@ -293,15 +327,20 @@ const SarprasFormDialog = ({
               type="text"
               value={formData.facilities}
               onChange={handleChange}
-              placeholder={mode === 'edit' ? '' : 'Contoh: Proyektor, AC, papan tulis'}
+              placeholder={
+                mode === 'edit' ? '' : 'Contoh: 30 PC, Proyektor, AC, Papan tulis'
+              }
               className="w-full h-[44px] px-3.5 bg-white border border-line rounded-[10px] text-[14px] text-ink transition-shadow focus:outline-none focus:border-royal-blue focus:ring-[3px] focus:ring-focus-ring"
             />
           </div>
 
-          {/* 5. Gedung & Lantai (2 Kolom) */}
+          {/* 5. Gedung & Lantai (2 Kolom terpisah) */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <div>
-              <label htmlFor="building" className="block text-[13px] font-semibold text-ink mb-1.5">
+              <label
+                htmlFor="building"
+                className="block text-[13px] font-semibold text-ink mb-1.5"
+              >
                 Gedung
               </label>
               <input
@@ -316,12 +355,17 @@ const SarprasFormDialog = ({
                 }`}
               />
               {errors.building && (
-                <p className="text-danger text-[12px] mt-1 font-medium">{errors.building}</p>
+                <p className="text-danger text-[12px] mt-1 font-medium">
+                  {errors.building}
+                </p>
               )}
             </div>
 
             <div>
-              <label htmlFor="floor" className="block text-[13px] font-semibold text-ink mb-1.5">
+              <label
+                htmlFor="floor"
+                className="block text-[13px] font-semibold text-ink mb-1.5"
+              >
                 Lantai
               </label>
               <input
@@ -338,14 +382,19 @@ const SarprasFormDialog = ({
                 }`}
               />
               {errors.floor && (
-                <p className="text-danger text-[12px] mt-1 font-medium">{errors.floor}</p>
+                <p className="text-danger text-[12px] mt-1 font-medium">
+                  {errors.floor}
+                </p>
               )}
             </div>
           </div>
 
           {/* 6. Kapasitas */}
           <div>
-            <label htmlFor="capacity" className="block text-[13px] font-semibold text-ink mb-1.5">
+            <label
+              htmlFor="capacity"
+              className="block text-[13px] font-semibold text-ink mb-1.5"
+            >
               Kapasitas
             </label>
             <input
@@ -362,11 +411,13 @@ const SarprasFormDialog = ({
               }`}
             />
             {errors.capacity && (
-              <p className="text-danger text-[12px] mt-1 font-medium">{errors.capacity}</p>
+              <p className="text-danger text-[12px] mt-1 font-medium">
+                {errors.capacity}
+              </p>
             )}
           </div>
 
-          {/* 7. Status (Dropdown dengan titik warna) */}
+          {/* 7. Status (4 pilihan) */}
           <div className="relative" ref={statusRef}>
             <label className="block text-[13px] font-semibold text-ink mb-1.5">
               Status
@@ -396,7 +447,9 @@ const SarprasFormDialog = ({
               />
             </button>
             {errors.status && (
-              <p className="text-danger text-[12px] mt-1 font-medium">{errors.status}</p>
+              <p className="text-danger text-[12px] mt-1 font-medium">
+                {errors.status}
+              </p>
             )}
 
             {isStatusOpen && (
@@ -417,7 +470,7 @@ const SarprasFormDialog = ({
                       className={`w-full px-3.5 py-2.5 text-left text-[13px] transition-colors flex items-center justify-between cursor-pointer ${
                         isSelected
                           ? 'bg-tint text-royal-blue font-semibold border-l-4 border-royal-blue'
-                          : 'text-ink hover:bg-slate/5'
+                          : 'text-ink font-normal hover:bg-slate/5'
                       }`}
                     >
                       <div className="flex items-center gap-2.5">

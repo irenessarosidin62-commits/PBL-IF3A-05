@@ -22,9 +22,9 @@ const LaboranSidebar = ({ isOpen, onClose }) => {
         />
       )}
 
-      {/* Sidebar container */}
+      {/* Sidebar container: starts at top-0 behind fixed navbar (z-50) to prevent subpixel scroll gaps */}
       <aside
-        className={`fixed top-[74px] bottom-0 left-0 w-64 bg-navy z-40 flex flex-col p-4 border-r border-navy-deep overflow-y-auto transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] shadow-xl ${
+        className={`fixed top-0 bottom-0 left-0 w-64 bg-navy z-40 flex flex-col px-4 pb-6 pt-[92px] border-r border-white/10 overflow-y-auto transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] shadow-xl ${
           isOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >

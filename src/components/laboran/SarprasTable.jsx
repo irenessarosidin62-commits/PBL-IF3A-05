@@ -1,44 +1,77 @@
 import React from 'react';
 import { Pencil, Building2 } from 'lucide-react';
+import {
+  SARPRAS_PAGE_SIZE,
+  getStatusMeta,
+} from '../../constants/sarprasConstants';
 
 const SarprasTable = ({
   rooms = [],
   onEdit,
   showActions = true,
-  isLoading = false
+  isLoading = false,
+  currentPage = 1,
+  pageSize = SARPRAS_PAGE_SIZE,
 }) => {
   return (
     <div className="w-full bg-white rounded-[14px] border border-line overflow-hidden shadow-2xs">
       <div className="overflow-x-auto">
-        <table className="w-full text-left border-collapse min-w-[850px]">
+        <table className="w-full text-left border-collapse min-w-[880px]">
           <thead>
             <tr className="border-b border-line bg-white text-slate">
-              <th scope="col" className="py-3.5 px-4 text-[13px] font-bold text-center whitespace-nowrap w-12 sm:w-14">
+              <th
+                scope="col"
+                className="py-3.5 px-4 text-[13px] font-bold text-center whitespace-nowrap w-12 sm:w-14"
+              >
                 No
               </th>
-              <th scope="col" className="py-3.5 px-6 text-[13px] font-bold whitespace-nowrap">
+              <th
+                scope="col"
+                className="py-3.5 px-5 text-[13px] font-bold whitespace-nowrap"
+              >
                 Kode ruang
               </th>
-              <th scope="col" className="py-3.5 px-6 text-[13px] font-bold whitespace-nowrap">
+              <th
+                scope="col"
+                className="py-3.5 px-5 text-[13px] font-bold whitespace-nowrap"
+              >
                 Nama ruang
               </th>
-              <th scope="col" className="py-3.5 px-6 text-[13px] font-bold whitespace-nowrap">
+              <th
+                scope="col"
+                className="py-3.5 px-5 text-[13px] font-bold whitespace-nowrap"
+              >
                 Kategori
               </th>
-              <th scope="col" className="py-3.5 px-6 text-[13px] font-bold whitespace-nowrap">
+              <th
+                scope="col"
+                className="py-3.5 px-5 text-[13px] font-bold whitespace-nowrap"
+              >
                 Fasilitas
               </th>
-              <th scope="col" className="py-3.5 px-6 text-[13px] font-bold text-center whitespace-nowrap">
+              <th
+                scope="col"
+                className="py-3.5 px-5 text-[13px] font-bold text-center whitespace-nowrap"
+              >
                 Kapasitas
               </th>
-              <th scope="col" className="py-3.5 px-6 text-[13px] font-bold whitespace-nowrap">
+              <th
+                scope="col"
+                className="py-3.5 px-5 text-[13px] font-bold whitespace-nowrap"
+              >
                 Lokasi
               </th>
-              <th scope="col" className="py-3.5 px-6 text-[13px] font-bold text-center whitespace-nowrap">
+              <th
+                scope="col"
+                className="py-3.5 px-5 text-[13px] font-bold text-center whitespace-nowrap"
+              >
                 Status
               </th>
               {showActions && (
-                <th scope="col" className="py-3.5 px-6 text-[13px] font-bold text-center whitespace-nowrap">
+                <th
+                  scope="col"
+                  className="py-3.5 px-5 text-[13px] font-bold text-center whitespace-nowrap"
+                >
                   Aksi
                 </th>
               )}
@@ -47,13 +80,19 @@ const SarprasTable = ({
           <tbody className="divide-y divide-line/70">
             {isLoading ? (
               <tr>
-                <td colSpan={showActions ? 9 : 8} className="py-12 text-center text-slate text-[14px]">
+                <td
+                  colSpan={showActions ? 9 : 8}
+                  className="py-12 text-center text-slate text-[14px]"
+                >
                   Memuat data sarana dan prasarana...
                 </td>
               </tr>
             ) : rooms.length === 0 ? (
               <tr>
-                <td colSpan={showActions ? 9 : 8} className="py-12 text-center text-slate">
+                <td
+                  colSpan={showActions ? 9 : 8}
+                  className="py-12 text-center text-slate"
+                >
                   <div className="flex flex-col items-center justify-center gap-2">
                     <Building2 size={32} className="text-slate/40" />
                     <p className="text-[14px] font-medium text-slate">
@@ -64,8 +103,9 @@ const SarprasTable = ({
               </tr>
             ) : (
               rooms.map((room, index) => {
-                const isAvailable = room.status === 'tersedia';
+                const statusMeta = getStatusMeta(room.status);
                 const locationText = `${room.building || 'Gedung Utama'}, lantai ${room.floor || 1}`;
+                const rowNumber = (currentPage - 1) * pageSize + index + 1;
 
                 return (
                   <tr
@@ -74,65 +114,61 @@ const SarprasTable = ({
                   >
                     {/* No */}
                     <td className="py-4 px-4 text-[14px] text-slate font-medium text-center whitespace-nowrap">
-                      {index + 1}
+                      {rowNumber}
                     </td>
 
                     {/* Kode ruang */}
-                    <td className="py-4 px-6 text-[14px] font-semibold text-ink whitespace-nowrap">
+                    <td className="py-4 px-5 text-[14px] font-semibold text-ink whitespace-nowrap">
                       {room.code}
                     </td>
 
                     {/* Nama ruang */}
-                    <td className="py-4 px-6 text-[14px] text-ink font-normal whitespace-nowrap">
+                    <td className="py-4 px-5 text-[14px] text-ink font-normal whitespace-nowrap">
                       {room.name}
                     </td>
 
                     {/* Kategori */}
-                    <td className="py-4 px-6 whitespace-nowrap">
+                    <td className="py-4 px-5 whitespace-nowrap">
                       <span className="inline-flex px-3 py-1 bg-tint text-royal-blue text-[12px] font-semibold rounded-full">
                         {room.category}
                       </span>
                     </td>
 
                     {/* Fasilitas */}
-                    <td className="py-4 px-6 text-[13px] text-slate max-w-[260px]">
+                    <td className="py-4 px-5 text-[13px] text-slate max-w-[260px]">
                       {room.facilities || '—'}
                     </td>
 
                     {/* Kapasitas */}
-                    <td className="py-4 px-6 text-[14px] text-slate text-center font-medium">
+                    <td className="py-4 px-5 text-[14px] text-slate text-center font-medium">
                       {room.capacity}
                     </td>
 
                     {/* Lokasi */}
-                    <td className="py-4 px-6 text-[14px] text-slate whitespace-nowrap">
+                    <td className="py-4 px-5 text-[14px] text-slate whitespace-nowrap">
                       {locationText}
                     </td>
 
                     {/* Status */}
-                    <td className="py-4 px-6 text-center whitespace-nowrap">
+                    <td className="py-4 px-5 text-center whitespace-nowrap">
                       <span
-                        className={`inline-flex items-center gap-1.5 px-3 py-1 text-[12px] font-semibold rounded-full ${
-                          isAvailable
-                            ? 'bg-success-bg text-success-text'
-                            : 'bg-danger/10 text-danger'
-                        }`}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1 text-[12px] font-semibold rounded-full ${statusMeta.badgeClass}`}
                       >
-                        {isAvailable ? 'Tersedia' : 'Bermasalah'}
+                        {statusMeta.label}
                       </span>
                     </td>
 
-                    {/* Aksi */}
+                    {/* Aksi: Icon-only */}
                     {showActions && (
-                      <td className="py-4 px-6 text-center whitespace-nowrap">
+                      <td className="py-4 px-5 text-center whitespace-nowrap">
                         <button
                           type="button"
                           onClick={() => onEdit(room)}
-                          className="h-[32px] px-3 border border-line rounded-[8px] bg-white text-navy text-[13px] font-semibold hover:bg-slate/5 transition-colors inline-flex items-center gap-1.5 focus:outline-none focus:ring-2 focus:ring-royal-blue cursor-pointer"
-                          title="Ubah data ruang"
+                          className="w-9 h-9 border border-line rounded-[8px] bg-white text-navy hover:bg-tint hover:text-royal-blue hover:border-royal-blue/40 transition-colors inline-flex items-center justify-center focus:outline-none focus:ring-2 focus:ring-royal-blue cursor-pointer"
+                          title={`Ubah data ruang ${room.code}`}
+                          aria-label={`Ubah data ruang ${room.code}`}
                         >
-                          <Pencil size={13} />
-                          <span>Ubah</span>
+                          <Pencil size={15} />
                         </button>
                       </td>
                     )}
