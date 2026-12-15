@@ -26,6 +26,7 @@ const UserManagementPage = () => {
   const [currentPage, setCurrentPage] = useState(1);
   const [search, setSearch] = useState('');
   const [selectedRole, setSelectedRole] = useState('Semua Peran');
+  const [selectedJurusan, setSelectedJurusan] = useState('Semua Jurusan');
   const [isLoading, setIsLoading] = useState(true);
 
   // Dialog states
@@ -58,6 +59,7 @@ const UserManagementPage = () => {
       const response = await fetchUsers({
         search,
         role: selectedRole,
+        jurusan: selectedJurusan,
         page: currentPage
       });
       setUsers(response.users);
@@ -68,7 +70,7 @@ const UserManagementPage = () => {
     } finally {
       setIsLoading(false);
     }
-  }, [search, selectedRole, currentPage]);
+  }, [search, selectedRole, selectedJurusan, currentPage]);
 
   useEffect(() => {
     loadUsers();
@@ -85,9 +87,15 @@ const UserManagementPage = () => {
     setCurrentPage(1);
   }, []);
 
+  const handleJurusanChange = useCallback((jurusan) => {
+    setSelectedJurusan(jurusan);
+    setCurrentPage(1);
+  }, []);
+
   const handleResetFilters = useCallback(() => {
     setSearch('');
     setSelectedRole('Semua Peran');
+    setSelectedJurusan('Semua Jurusan');
     setCurrentPage(1);
   }, []);
 
@@ -167,7 +175,7 @@ const UserManagementPage = () => {
   // Export Excel Handler
   const handleExport = async () => {
     try {
-      await exportUsersToExcel({ search, role: selectedRole });
+      await exportUsersToExcel({ search, role: selectedRole, jurusan: selectedJurusan });
     } catch {
       showToast('Gagal mengekspor data pengguna.', 'error');
     }
@@ -229,6 +237,8 @@ const UserManagementPage = () => {
           onSearchChange={handleSearchChange}
           selectedRole={selectedRole}
           onRoleChange={handleRoleChange}
+          selectedJurusan={selectedJurusan}
+          onJurusanChange={handleJurusanChange}
         />
 
         {/* 4. Table Card */}

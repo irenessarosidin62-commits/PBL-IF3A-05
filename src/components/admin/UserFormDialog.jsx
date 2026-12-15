@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { ChevronDown, Loader2 } from 'lucide-react';
 import { USER_ROLES, USER_STATUS, ERROR_MESSAGES, getRoleLabel } from '../../constants/userConstants';
+import { JURUSAN_LIST, extractJurusanFromUnit } from '../../constants/competencyConstants';
 
 const UserFormDialog = ({
   isOpen,
@@ -17,6 +18,8 @@ const UserFormDialog = ({
     email: '',
     password: '',
     role: '',
+    jurusan: 'Teknik Informatika',
+    unit: 'Jurusan Teknik Informatika',
     status: USER_STATUS.ACTIVE
   });
 
@@ -27,6 +30,9 @@ const UserFormDialog = ({
   useEffect(() => {
     if (isOpen) {
       if (mode === 'edit' && initialData) {
+        const resolvedJurusan =
+          initialData.jurusan ||
+          (initialData.role === 'Admin' ? '' : extractJurusanFromUnit(initialData.unit));
         setFormData({
           name: initialData.name || '',
           nipNik: initialData.nipNik || '',
@@ -34,6 +40,8 @@ const UserFormDialog = ({
           email: initialData.email || '',
           password: '',
           role: initialData.role || '',
+          jurusan: resolvedJurusan,
+          unit: initialData.unit || (resolvedJurusan ? `Jurusan ${resolvedJurusan}` : ''),
           status: initialData.status || USER_STATUS.ACTIVE
         });
       } else {
@@ -44,6 +52,8 @@ const UserFormDialog = ({
           email: '',
           password: '',
           role: '',
+          jurusan: 'Teknik Informatika',
+          unit: 'Jurusan Teknik Informatika',
           status: USER_STATUS.ACTIVE
         });
       }
@@ -93,7 +103,18 @@ const UserFormDialog = ({
 
   const handleChange = (e) => {
     const { name, value } = e.target;
-    setFormData((prev) => ({ ...prev, [name]: value }));
+    setFormData((prev) => {
+      if (name === 'role') {
+        const nextJurusan = value === 'Admin' ? '' : (prev.jurusan || 'Teknik Informatika');
+        return {
+          ...prev,
+          role: value,
+          jurusan: nextJurusan,
+          unit: value === 'Tata Usaha' && nextJurusan ? `Jurusan ${nextJurusan}` : prev.unit
+        };
+      }
+      return { ...prev, [name]: value };
+    });
     if (errors[name]) {
       setErrors((prev) => ({ ...prev, [name]: '' }));
     }
@@ -317,23 +338,57 @@ const UserFormDialog = ({
             </div>
           </div>
 
-          {/* 5. Status Akun */}
-          <div>
-            <label htmlFor="field-status" className="block text-[13px] font-semibold text-ink mb-1.5">
-              Status akun
-            </label>
-            <div className="relative">
-              <select
-                id="field-status"
-                name="status"
-                value={formData.status}
-                onChange={handleChange}
-                className="w-full h-[44px] px-3.5 pr-10 appearance-none bg-white border border-line rounded-[10px] text-[14px] text-ink transition-shadow focus:outline-none focus:border-royal-blue focus:ring-[3px] focus:ring-focus-ring cursor-pointer"
-              >
-                <option value={USER_STATUS.ACTIVE}>Aktif</option>
-                <option value={USER_STATUS.INACTIVE}>Nonaktif</option>
-              </select>
-              <ChevronDown size={16} className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate pointer-events-none" />
+          {/* 5. Jurusan + Status Akun (2 Kolom) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div>
+              <label htmlFor="field-jurusan" className="block text-[13px] font-semibold text-ink mb-1.5">
+                Jurusan
+              </label>
+              <div className="relative">
+                <select
+                  id="field-jurusan"
+                  name="jurusan"
+                  value={formData.jurusan}
+                  onChange={(e) => {
+                    const selectedJur = e.target.value;
+                    setFormData((prev) => ({
+                      ...prev,
+                      jurusan: selectedJur,
+                      unit: prev.role === 'Tata Usaha' && selectedJur ? `Jurusan ${selectedJur}` : prev.unit
+                    }));
+                  }}
+                  className="w-full h-[44px] px-3.5 pr-10 appearance-none bg-white border border-line rounded-[10px] text-[14px] text-ink transition-shadow focus:outline-none focus:border-royal-blue focus:ring-[3px] focus:ring-focus-ring cursor-pointer"
+                >
+                  {formData.role === 'Admin' && (
+                    <option value="">— (Pusat / Semua Jurusan)</option>
+                  )}
+                  {JURUSAN_LIST.map((j) => (
+                    <option key={j} value={j}>
+                      {j}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown size={16} className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate pointer-events-none" />
+              </div>
+            </div>
+
+            <div>
+              <label htmlFor="field-status" className="block text-[13px] font-semibold text-ink mb-1.5">
+                Status akun
+              </label>
+              <div className="relative">
+                <select
+                  id="field-status"
+                  name="status"
+                  value={formData.status}
+                  onChange={handleChange}
+                  className="w-full h-[44px] px-3.5 pr-10 appearance-none bg-white border border-line rounded-[10px] text-[14px] text-ink transition-shadow focus:outline-none focus:border-royal-blue focus:ring-[3px] focus:ring-focus-ring cursor-pointer"
+                >
+                  <option value={USER_STATUS.ACTIVE}>Aktif</option>
+                  <option value={USER_STATUS.INACTIVE}>Nonaktif</option>
+                </select>
+                <ChevronDown size={16} className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate pointer-events-none" />
+              </div>
             </div>
           </div>
 

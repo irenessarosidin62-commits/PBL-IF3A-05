@@ -1,3 +1,5 @@
+import { JURUSAN_LIST } from './competencyConstants';
+
 export const USER_ROLES = [
   'Admin',
   'Tata Usaha',
@@ -21,6 +23,8 @@ export const ROLE_LABELS = {
 export const getRoleLabel = (role) => ROLE_LABELS[role] || role;
 
 export const FILTER_ROLES = ['Semua Peran', ...USER_ROLES];
+
+export const FILTER_JURUSAN = ['Semua Jurusan', ...JURUSAN_LIST];
 
 export const USER_STATUS = {
   ACTIVE: 'Aktif',

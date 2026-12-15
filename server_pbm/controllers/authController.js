@@ -30,8 +30,8 @@ const login = async (req, res) => {
 
   try {
     const [rows] = await pool.query(
-      `SELECT id, role, nip, nik, username, name, email, password, prodi, unit, status
-       FROM users
+      `SELECT id, role, nip, nik, username, name, email, password, jurusan, prodi, unit, status
+       FROM pengguna
        WHERE role = ? AND (nip = ? OR nik = ?)
        LIMIT 1`,
       [role, nip.trim(), nip.trim()]
@@ -88,8 +88,8 @@ const login = async (req, res) => {
 const getMe = async (req, res) => {
   try {
     const [rows] = await pool.query(
-      `SELECT id, role, nip, nik, username, name, email, prodi, unit, status
-       FROM users
+      `SELECT id, role, nip, nik, username, name, email, jurusan, prodi, unit, status
+       FROM pengguna
        WHERE id = ?
        LIMIT 1`,
       [req.user.id]

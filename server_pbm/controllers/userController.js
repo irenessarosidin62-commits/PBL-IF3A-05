@@ -3,6 +3,14 @@ const pool = require('../config/db');
 
 const VALID_ROLES = ['Admin', 'Tata Usaha', 'KPS', 'Laboran', 'Sekjur', 'Kajur', 'Dosen'];
 const VALID_STATUSES = ['Aktif', 'Nonaktif'];
+const JURUSAN_LIST = ['Manajemen Bisnis', 'Teknik Elektro', 'Teknik Informatika', 'Teknik Mesin'];
+
+const inferJurusan = (row) => {
+  if (row.jurusan) return row.jurusan;
+  const source = `${row.unit || ''} ${row.prodi || ''}`.toLowerCase();
+  const matched = JURUSAN_LIST.find((j) => source.includes(j.toLowerCase()));
+  return matched || '';
+};
 
 const mapUserRow = (row) => ({
   id: row.id,
@@ -13,6 +21,7 @@ const mapUserRow = (row) => ({
   username: row.username || '',
   email: row.email,
   role: row.role,
+  jurusan: inferJurusan(row),
   prodi: row.prodi,
   unit: row.unit,
   status: row.status,
@@ -20,18 +29,18 @@ const mapUserRow = (row) => ({
 });
 
 /**
- * Lists users with optional search, role filter, and pagination (or all rows when limit=all).
+ * Lists users with optional search, role filter, jurusan filter, and pagination (or all rows when limit=all).
  */
 const getUsers = async (req, res) => {
-  const { search = '', role = 'Semua Peran', page = '1', limit = '10' } = req.query;
+  const { search = '', role = 'Semua Peran', jurusan = 'Semua Jurusan', page = '1', limit = '10' } = req.query;
 
   const conditions = [];
   const params = [];
 
   if (search && search.trim() !== '') {
     const keyword = `%${search.trim()}%`;
-    conditions.push('(name LIKE ? OR nip LIKE ? OR nik LIKE ? OR username LIKE ? OR email LIKE ?)');
-    params.push(keyword, keyword, keyword, keyword, keyword);
+    conditions.push('(name LIKE ? OR nip LIKE ? OR nik LIKE ? OR username LIKE ? OR email LIKE ? OR jurusan LIKE ?)');
+    params.push(keyword, keyword, keyword, keyword, keyword, keyword);
   }
 
   if (role && role !== 'Semua Peran') {
@@ -39,13 +48,18 @@ const getUsers = async (req, res) => {
     params.push(role);
   }
 
+  if (jurusan && jurusan !== 'Semua Jurusan') {
+    conditions.push('jurusan = ?');
+    params.push(jurusan);
+  }
+
   const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
 
   try {
     if (limit === 'all') {
       const [rows] = await pool.query(
-        `SELECT id, role, nip, nik, username, name, email, prodi, unit, status, has_competency_record
-         FROM users ${whereClause}
+        `SELECT id, role, nip, nik, username, name, email, jurusan, prodi, unit, status, has_competency_record
+         FROM pengguna ${whereClause}
          ORDER BY id DESC`,
         params
       );
@@ -64,7 +78,7 @@ const getUsers = async (req, res) => {
     const parsedPage = Math.max(1, Number.parseInt(page, 10) || 1);
 
     const [countRows] = await pool.query(
-      `SELECT COUNT(*) AS total FROM users ${whereClause}`,
+      `SELECT COUNT(*) AS total FROM pengguna ${whereClause}`,
       params
     );
 
@@ -74,8 +88,8 @@ const getUsers = async (req, res) => {
     const offset = (validPage - 1) * parsedLimit;
 
     const [rows] = await pool.query(
-      `SELECT id, role, nip, nik, username, name, email, prodi, unit, status, has_competency_record
-       FROM users ${whereClause}
+      `SELECT id, role, nip, nik, username, name, email, jurusan, prodi, unit, status, has_competency_record
+       FROM pengguna ${whereClause}
        ORDER BY id DESC
        LIMIT ? OFFSET ?`,
       [...params, parsedLimit, offset]
@@ -102,7 +116,7 @@ const getUsers = async (req, res) => {
  * Creates a new user account with bcrypt-hashed password.
  */
 const createUser = async (req, res) => {
-  const { name, nipNik, username, email, password, role, status } = req.body || {};
+  const { name, nipNik, username, email, password, role, jurusan, unit, status } = req.body || {};
 
   if (!name?.trim() || !nipNik?.trim() || !username?.trim() || !email?.trim() || !password || !role) {
     return res.status(400).json({
@@ -127,7 +141,7 @@ const createUser = async (req, res) => {
   try {
     const [existing] = await pool.query(
       `SELECT id, username, email, role, nip
-       FROM users
+       FROM pengguna
        WHERE LOWER(username) = LOWER(?) OR LOWER(email) = LOWER(?) OR (role = ? AND nip = ?)
        LIMIT 1`,
       [cleanUsername, cleanEmail, role, cleanNip]
@@ -144,16 +158,18 @@ const createUser = async (req, res) => {
     }
 
     const hashedPassword = await bcrypt.hash(password, 10);
+    const cleanJurusan = role === 'Admin' ? (jurusan?.trim() || null) : (jurusan?.trim() || 'Teknik Informatika');
+    const cleanUnit = unit?.trim() || (role === 'Tata Usaha' && cleanJurusan ? `Jurusan ${cleanJurusan}` : null);
 
     const [result] = await pool.query(
-      `INSERT INTO users (role, nip, nik, username, name, email, password, status, has_competency_record)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)`,
-      [role, cleanNip, cleanNip, cleanUsername, cleanName, cleanEmail, hashedPassword, normalizedStatus]
+      `INSERT INTO pengguna (role, nip, nik, username, name, email, password, jurusan, unit, status, has_competency_record)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
+      [role, cleanNip, cleanNip, cleanUsername, cleanName, cleanEmail, hashedPassword, cleanJurusan, cleanUnit, normalizedStatus]
     );
 
     const [rows] = await pool.query(
-      `SELECT id, role, nip, nik, username, name, email, prodi, unit, status, has_competency_record
-       FROM users WHERE id = ? LIMIT 1`,
+      `SELECT id, role, nip, nik, username, name, email, jurusan, prodi, unit, status, has_competency_record
+       FROM pengguna WHERE id = ? LIMIT 1`,
       [result.insertId]
     );
 
@@ -175,7 +191,7 @@ const createUser = async (req, res) => {
  */
 const updateUser = async (req, res) => {
   const userId = Number.parseInt(req.params.id, 10);
-  const { name, nipNik, username, email, password, role, status } = req.body || {};
+  const { name, nipNik, username, email, password, role, jurusan, unit, status } = req.body || {};
 
   if (!userId) {
     return res.status(400).json({ status: 'error', message: 'ID pengguna tidak valid.' });
@@ -197,7 +213,7 @@ const updateUser = async (req, res) => {
 
   try {
     const [currentRows] = await pool.query(
-      'SELECT id, nip, nik FROM users WHERE id = ? LIMIT 1',
+      'SELECT id, nip, nik, jurusan, unit FROM pengguna WHERE id = ? LIMIT 1',
       [userId]
     );
 
@@ -209,7 +225,7 @@ const updateUser = async (req, res) => {
 
     const [duplicates] = await pool.query(
       `SELECT id, username, email
-       FROM users
+       FROM pengguna
        WHERE id <> ? AND (LOWER(username) = LOWER(?) OR LOWER(email) = LOWER(?))
        LIMIT 1`,
       [userId, cleanUsername, cleanEmail]
@@ -224,27 +240,37 @@ const updateUser = async (req, res) => {
 
     // Preserve custom login alias (e.g. 'tu123') when nip differs from numeric nik
     const nextNip = !current.nik || current.nip === current.nik ? cleanNip : current.nip;
+    const nextJurusan =
+      role === 'Admin'
+        ? (jurusan !== undefined ? jurusan?.trim() || null : current.jurusan)
+        : (jurusan?.trim() || current.jurusan || 'Teknik Informatika');
+    const nextUnit =
+      role === 'Tata Usaha'
+        ? `Jurusan ${nextJurusan || 'Teknik Informatika'}`
+        : unit !== undefined
+          ? unit?.trim() || null
+          : current.unit;
 
     if (password && password.length > 0) {
       const hashedPassword = await bcrypt.hash(password, 10);
       await pool.query(
-        `UPDATE users
-         SET name = ?, nip = ?, nik = ?, username = ?, email = ?, password = ?, role = ?, status = ?
+        `UPDATE pengguna
+         SET name = ?, nip = ?, nik = ?, username = ?, email = ?, password = ?, role = ?, jurusan = ?, unit = ?, status = ?
          WHERE id = ?`,
-        [cleanName, nextNip, cleanNip, cleanUsername, cleanEmail, hashedPassword, role, normalizedStatus, userId]
+        [cleanName, nextNip, cleanNip, cleanUsername, cleanEmail, hashedPassword, role, nextJurusan, nextUnit, normalizedStatus, userId]
       );
     } else {
       await pool.query(
-        `UPDATE users
-         SET name = ?, nip = ?, nik = ?, username = ?, email = ?, role = ?, status = ?
+        `UPDATE pengguna
+         SET name = ?, nip = ?, nik = ?, username = ?, email = ?, role = ?, jurusan = ?, unit = ?, status = ?
          WHERE id = ?`,
-        [cleanName, nextNip, cleanNip, cleanUsername, cleanEmail, role, normalizedStatus, userId]
+        [cleanName, nextNip, cleanNip, cleanUsername, cleanEmail, role, nextJurusan, nextUnit, normalizedStatus, userId]
       );
     }
 
     const [updatedRows] = await pool.query(
-      `SELECT id, role, nip, nik, username, name, email, prodi, unit, status, has_competency_record
-       FROM users WHERE id = ? LIMIT 1`,
+      `SELECT id, role, nip, nik, username, name, email, jurusan, prodi, unit, status, has_competency_record
+       FROM pengguna WHERE id = ? LIMIT 1`,
       [userId]
     );
 
@@ -273,15 +299,15 @@ const updateUserStatus = async (req, res) => {
   }
 
   try {
-    const [result] = await pool.query('UPDATE users SET status = ? WHERE id = ?', [status, userId]);
+    const [result] = await pool.query('UPDATE pengguna SET status = ? WHERE id = ?', [status, userId]);
 
     if (result.affectedRows === 0) {
       return res.status(404).json({ status: 'error', message: 'Pengguna tidak ditemukan.' });
     }
 
     const [rows] = await pool.query(
-      `SELECT id, role, nip, nik, username, name, email, prodi, unit, status, has_competency_record
-       FROM users WHERE id = ? LIMIT 1`,
+      `SELECT id, role, nip, nik, username, name, email, jurusan, prodi, unit, status, has_competency_record
+       FROM pengguna WHERE id = ? LIMIT 1`,
       [userId]
     );
 
@@ -307,8 +333,8 @@ const deleteUser = async (req, res) => {
 
   try {
     const [rows] = await pool.query(
-      `SELECT id, role, nip, nik, username, name, email, prodi, unit, status, has_competency_record
-       FROM users WHERE id = ? LIMIT 1`,
+      `SELECT id, role, nip, nik, username, name, email, jurusan, prodi, unit, status, has_competency_record
+       FROM pengguna WHERE id = ? LIMIT 1`,
       [userId]
     );
 
@@ -324,7 +350,7 @@ const deleteUser = async (req, res) => {
       });
     }
 
-    await pool.query('DELETE FROM users WHERE id = ?', [userId]);
+    await pool.query('DELETE FROM pengguna WHERE id = ?', [userId]);
 
     return res.json({
       status: 'success',
@@ -351,7 +377,7 @@ const importUsers = async (req, res) => {
 
   let connection;
   try {
-    const [existingRows] = await pool.query('SELECT username, email, role, nip FROM users');
+    const [existingRows] = await pool.query('SELECT username, email, role, nip FROM pengguna');
     const existingUsernames = new Set(
       existingRows.map((u) => (u.username || '').toLowerCase()).filter(Boolean)
     );
@@ -397,12 +423,19 @@ const importUsers = async (req, res) => {
       batchEmails.add(cleanEmail.toLowerCase());
       batchRoleNips.add(roleNipKey);
 
+      const cleanJurusan =
+        role === 'Admin'
+          ? (item.jurusan ? String(item.jurusan).trim() : null)
+          : (JURUSAN_LIST.find((j) => j.toLowerCase() === String(item.jurusan || '').trim().toLowerCase()) || 'Teknik Informatika');
+
       validRows.push({
         name: cleanName,
         nip: cleanNip,
         username: cleanUsername,
         email: cleanEmail,
         role,
+        jurusan: cleanJurusan,
+        unit: role === 'Tata Usaha' && cleanJurusan ? `Jurusan ${cleanJurusan}` : null,
       });
     }
 
@@ -417,9 +450,9 @@ const importUsers = async (req, res) => {
 
     for (const row of validRows) {
       await connection.query(
-        `INSERT INTO users (role, nip, nik, username, name, email, password, status, has_competency_record)
-         VALUES (?, ?, ?, ?, ?, ?, ?, 'Aktif', 0)`,
-        [row.role, row.nip, row.nip, row.username, row.name, row.email, defaultPasswordHash]
+        `INSERT INTO pengguna (role, nip, nik, username, name, email, password, jurusan, unit, status, has_competency_record)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Aktif', 0)`,
+        [row.role, row.nip, row.nip, row.username, row.name, row.email, defaultPasswordHash, row.jurusan, row.unit]
       );
     }
 

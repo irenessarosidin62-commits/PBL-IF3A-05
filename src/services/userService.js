@@ -48,10 +48,17 @@ const normalizeRoleInput = (rawRole) => {
   return byLabel ? byLabel[0] : null;
 };
 
-export const fetchUsers = async ({ search = '', role = 'Semua Peran', page = 1, limit = PAGE_SIZE } = {}) => {
+export const fetchUsers = async ({
+  search = '',
+  role = 'Semua Peran',
+  jurusan = 'Semua Jurusan',
+  page = 1,
+  limit = PAGE_SIZE
+} = {}) => {
   const params = new URLSearchParams({
     search: search.trim(),
     role,
+    jurusan,
     page: String(page),
     limit: String(limit),
   });
@@ -97,11 +104,11 @@ export const updateUserStatus = async (id, status) => {
 };
 
 export const downloadExcelTemplate = () => {
-  const headers = ['nama lengkap', 'NIP/NIK', 'nama pengguna', 'surel', 'peran'];
+  const headers = ['nama lengkap', 'NIP/NIK', 'nama pengguna', 'surel', 'peran', 'jurusan'];
   const sampleRows = [
-    ['Budi Santoso', '118231', 'budi.s', 'budi.s@polibatam.ac.id', 'Dosen'],
-    ['Siti Aminah', '118232', 'siti.a', 'siti.a@polibatam.ac.id', 'Tata Usaha'],
-    ['Rian Pratama', '218233', 'rian.p', 'rian.p@polibatam.ac.id', 'Laboran'],
+    ['Budi Santoso', '118231', 'budi.s', 'budi.s@polibatam.ac.id', 'Dosen', 'Teknik Informatika'],
+    ['Siti Aminah', '118232', 'siti.a', 'siti.a@polibatam.ac.id', 'Tata Usaha', 'Manajemen Bisnis'],
+    ['Rian Pratama', '218233', 'rian.p', 'rian.p@polibatam.ac.id', 'Laboran', 'Teknik Elektro'],
   ];
 
   const wsData = [headers, ...sampleRows];
@@ -113,6 +120,7 @@ export const downloadExcelTemplate = () => {
     { wch: 20 },
     { wch: 28 },
     { wch: 22 },
+    { wch: 22 },
   ];
 
   const wb = XLSX.utils.book_new();
@@ -120,10 +128,15 @@ export const downloadExcelTemplate = () => {
   XLSX.writeFile(wb, 'templat_pengguna_siap_pbm.xlsx');
 };
 
-export const exportUsersToExcel = async ({ search = '', role = 'Semua Peran' } = {}) => {
+export const exportUsersToExcel = async ({
+  search = '',
+  role = 'Semua Peran',
+  jurusan = 'Semua Jurusan',
+} = {}) => {
   const params = new URLSearchParams({
     search: search.trim(),
     role,
+    jurusan,
     limit: 'all',
   });
 
@@ -137,6 +150,7 @@ export const exportUsersToExcel = async ({ search = '', role = 'Semua Peran' } =
     'Nama Pengguna': u.username,
     'Surel': u.email,
     'Peran': getRoleLabel(u.role),
+    'Jurusan': u.jurusan || '-',
     'Status Akun': u.status,
   }));
 
@@ -148,6 +162,7 @@ export const exportUsersToExcel = async ({ search = '', role = 'Semua Peran' } =
     { wch: 20 },
     { wch: 30 },
     { wch: 24 },
+    { wch: 22 },
     { wch: 14 },
   ];
 
@@ -181,6 +196,7 @@ export const importUsersFromExcel = async (file) => {
         const usernameIdx = headers.findIndex((h) => h.includes('nama pengguna') || h.includes('username'));
         const emailIdx = headers.findIndex((h) => h.includes('surel') || h.includes('email'));
         const roleIdx = headers.findIndex((h) => h.includes('peran') || h.includes('role'));
+        const jurusanIdx = headers.findIndex((h) => h.includes('jurusan'));
 
         if (nameIdx === -1 || nipIdx === -1 || usernameIdx === -1 || emailIdx === -1 || roleIdx === -1) {
           return resolve({
@@ -213,6 +229,7 @@ export const importUsersFromExcel = async (file) => {
           const rawUsername = row[usernameIdx] !== undefined ? String(row[usernameIdx]).trim() : '';
           const rawEmail = row[emailIdx] !== undefined ? String(row[emailIdx]).trim() : '';
           const rawRole = row[roleIdx] !== undefined ? String(row[roleIdx]).trim() : '';
+          const rawJurusan = jurusanIdx !== -1 && row[jurusanIdx] !== undefined ? String(row[jurusanIdx]).trim() : '';
 
           if (!rawName) {
             errors.push({ row: rowNumber, reason: 'Nama lengkap wajib diisi.' });
@@ -266,6 +283,7 @@ export const importUsersFromExcel = async (file) => {
             username: rawUsername,
             email: rawEmail,
             role: matchedRole,
+            jurusan: rawJurusan,
           });
         }
 

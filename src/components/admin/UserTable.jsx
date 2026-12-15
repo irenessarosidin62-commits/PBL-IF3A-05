@@ -64,6 +64,9 @@ const UserTable = ({
               <th scope="col" className="py-4 px-5 text-[13px] font-bold text-slate whitespace-nowrap text-center">
                 Peran
               </th>
+              <th scope="col" className="py-4 px-5 text-[13px] font-bold text-slate whitespace-nowrap">
+                Jurusan
+              </th>
               <th scope="col" className="py-4 px-5 text-[13px] font-bold text-slate whitespace-nowrap text-center">
                 Status akun
               </th>
@@ -115,6 +118,11 @@ const UserTable = ({
                   </span>
                 </td>
 
+                {/* Jurusan */}
+                <td className="py-4 px-5 text-[13px] font-medium text-ink whitespace-nowrap">
+                  {row.jurusan || '—'}
+                </td>
+
                 {/* Status akun */}
                 <td className="py-4 px-5 text-center">
                   {row.status === USER_STATUS.ACTIVE ? (
@@ -134,20 +142,20 @@ const UserTable = ({
                     <button
                       type="button"
                       onClick={() => onEdit(row)}
-                      className="h-[32px] px-3 border border-line rounded-[8px] bg-white text-navy text-[13px] font-semibold hover:bg-slate/5 transition-colors inline-flex items-center gap-1.5 focus:outline-none focus:ring-2 focus:ring-royal-blue cursor-pointer"
+                      className="h-[34px] w-[34px] border border-line rounded-[8px] bg-white text-navy hover:bg-slate/5 transition-colors inline-flex items-center justify-center focus:outline-none focus:ring-2 focus:ring-royal-blue cursor-pointer"
                       title="Ubah data pengguna"
+                      aria-label="Ubah data pengguna"
                     >
-                      <Pencil size={14} />
-                      <span>Ubah</span>
+                      <Pencil size={15} />
                     </button>
                     <button
                       type="button"
                       onClick={() => onDelete(row)}
-                      className="h-[32px] px-3 border border-line rounded-[8px] bg-white text-danger text-[13px] font-semibold hover:bg-danger/5 transition-colors inline-flex items-center gap-1.5 focus:outline-none focus:ring-2 focus:ring-danger cursor-pointer"
+                      className="h-[34px] w-[34px] border border-line rounded-[8px] bg-white text-danger hover:bg-danger/5 transition-colors inline-flex items-center justify-center focus:outline-none focus:ring-2 focus:ring-danger cursor-pointer"
                       title="Hapus data pengguna"
+                      aria-label="Hapus data pengguna"
                     >
-                      <Trash2 size={14} />
-                      <span>Hapus</span>
+                      <Trash2 size={15} />
                     </button>
                   </div>
                 </td>
