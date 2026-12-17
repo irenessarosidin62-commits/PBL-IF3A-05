@@ -3,6 +3,7 @@ import KajurNavbar from '../../components/kajur/KajurNavbar';
 import KajurSidebar from '../../components/kajur/KajurSidebar';
 import KajurFilterBar from '../../components/kajur/KajurFilterBar';
 import RekomendasiTable from '../../components/kajur/RekomendasiTable';
+import RekomendasiPengembanganCard from '../../components/kajur/RekomendasiPengembanganCard';
 import Toast from '../../components/common/Toast';
 
 // Dataset Usulan Penugasan Dosen per Program Studi (Semester Ganjil 2026/2027)
@@ -320,6 +321,9 @@ const RekomendasiPenugasanPage = () => {
               onToggleApprove={handleToggleApprove}
               onNotify={showToast}
             />
+
+            {/* Rekomendasi Pengembangan dari Hasil Tinjauan Analisis Gap */}
+            <RekomendasiPengembanganCard onNotify={showToast} />
           </div>
         </main>
       </div>
