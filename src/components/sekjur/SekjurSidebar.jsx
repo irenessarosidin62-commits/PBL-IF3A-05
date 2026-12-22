@@ -1,6 +1,6 @@
 import React from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { Users, BarChart3, GraduationCap } from 'lucide-react';
+import { Users, ClipboardCheck, BarChart3, GraduationCap } from 'lucide-react';
 
 const MENU_ITEMS = [
   {
@@ -8,6 +8,12 @@ const MENU_ITEMS = [
     label: 'Kelola SDM Jurusan',
     icon: Users,
     path: '/sekjur/kelola-sdm'
+  },
+  {
+    id: 'rekap',
+    label: 'Rekap Kompetensi',
+    icon: ClipboardCheck,
+    path: '/sekjur/rekap-kompetensi'
   },
   {
     id: 'beban',
@@ -43,6 +49,9 @@ const SekjurSidebar = ({ isOpen = true, activeMenu = 'sdm', onSelectMenu }) => {
       itemId === 'sdm' &&
       (location.pathname === '/sekjur' || location.pathname.includes('/kelola-sdm'))
     ) {
+      return true;
+    }
+    if (itemId === 'rekap' && location.pathname.includes('/rekap-kompetensi')) {
       return true;
     }
     if (
@@ -92,10 +101,10 @@ const SekjurSidebar = ({ isOpen = true, activeMenu = 'sdm', onSelectMenu }) => {
                   key={item.id}
                   type="button"
                   onClick={() => handleMenuClick(item)}
-                  className={`w-full flex items-center gap-3.5 px-4 py-3 rounded-[12px] text-[14px] transition-all text-left cursor-pointer ${
+                  className={`w-full flex items-center gap-3.5 px-4 py-3 rounded-[12px] text-[14px] tracking-normal transition-all text-left cursor-pointer ${
                     isActive
-                      ? 'bg-[#FFB020] text-[#0A2352] shadow-sm font-extrabold'
-                      : 'text-white/80 hover:text-white hover:bg-white/10 font-medium'
+                      ? 'bg-[#FFB020] text-[#0A2352] shadow-xs font-bold'
+                      : 'text-white/80 hover:text-white hover:bg-white/10 font-semibold'
                   }`}
                 >
                   <Icon
@@ -111,10 +120,6 @@ const SekjurSidebar = ({ isOpen = true, activeMenu = 'sdm', onSelectMenu }) => {
             })}
           </div>
 
-          {/* Footer in sidebar pinned at bottom */}
-          <div className="p-4 text-[11px] text-white/40 text-center border-t border-white/5">
-            <span>SIAP-PBM v1.0 • Sekjur</span>
-          </div>
         </div>
       </aside>
     </>

@@ -17,6 +17,7 @@ import DashboardPlaceholder from './pages/DashboardPlaceholder';
 import AnalisisGapSekjurPage from './pages/sekjur/AnalisisGapSekjurPage';
 import DistribusiIBPPRPage from './pages/sekjur/DistribusiIBPPRPage';
 import KelolaSdmSekjurPage from './pages/sekjur/KelolaSdmSekjurPage';
+import RekapKompetensiSekjurPage from './pages/sekjur/RekapKompetensiSekjurPage';
 import DistribusiBebanPage from './pages/sekjur/DistribusiBebanPage';
 import PemetaanDosenWaliPage from './pages/sekjur/PemetaanDosenWaliPage';
 import ProtectedRoute from './routes/ProtectedRoute';
@@ -59,6 +60,7 @@ function App() {
           <Route element={<ProtectedRoute allowedRole="Sekjur" />}>
             <Route path="/sekjur" element={<KelolaSdmSekjurPage />} />
             <Route path="/sekjur/kelola-sdm" element={<KelolaSdmSekjurPage />} />
+            <Route path="/sekjur/rekap-kompetensi" element={<RekapKompetensiSekjurPage />} />
             <Route path="/sekjur/distribusi-beban" element={<DistribusiBebanPage />} />
             <Route path="/sekjur/pemetaan-dosen-wali" element={<PemetaanDosenWaliPage />} />
             <Route path="/sekjur/analisis-gap" element={<AnalisisGapSekjurPage />} />

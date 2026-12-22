@@ -1,19 +1,62 @@
 import * as XLSX from 'xlsx';
+import { getProdiByJurusan } from '../../constants/competencyConstants.js';
 
 export const STORAGE_KEY_DOSEN_WALI = 'siap_pbm_pemetaan_dosen_wali_v1';
 
-export const WALI_PRODI_OPTIONS = [
-  { name: 'Teknik Informatika', code: 'IF' },
-  { name: 'Teknik Rekayasa Perangkat Lunak', code: 'TRPL' },
-  { name: 'Animasi', code: 'AN' },
-  { name: 'Rekayasa Keamanan Siber', code: 'RKS' },
-  { name: 'Teknologi Rekayasa Multimedia', code: 'TRM' },
-  { name: 'Teknik Geomatika', code: 'GM' }
-];
+const PRODI_CODE_BY_NAME = {
+  'D3 Teknik Informatika': 'IF',
+  'Teknik Informatika': 'IF',
+  'D4 Teknologi Rekayasa Perangkat Lunak': 'TRPL',
+  'Teknik Rekayasa Perangkat Lunak': 'TRPL',
+  'D4 Animasi': 'AN',
+  'Animasi': 'AN',
+  'D4 Rekayasa Keamanan Siber': 'RKS',
+  'Rekayasa Keamanan Siber': 'RKS',
+  'D4 Teknologi Rekayasa Multimedia': 'TRM',
+  'Teknologi Rekayasa Multimedia': 'TRM',
+  'D3 Teknologi Geomatika': 'GM',
+  'D4 Teknik Geomatika': 'GM',
+  'Teknik Geomatika': 'GM',
+  'D4 Teknologi Permainan': 'TP',
+  'S2 Teknik Komputer': 'TK'
+};
 
-export const PRODI_CODE_MAP = Object.fromEntries(
-  WALI_PRODI_OPTIONS.map((p) => [p.name, p.code])
-);
+export const getWaliProdiOptions = (jurusan = 'Teknik Informatika') =>
+  getProdiByJurusan(jurusan).map((name) => ({
+    name,
+    code:
+      PRODI_CODE_BY_NAME[name] ||
+      name
+        .replace(/^(D2|D3|D4|S2)\s+/i, '')
+        .split(/\s+/)
+        .map((w) => w[0] || '')
+        .join('')
+        .toUpperCase()
+        .slice(0, 4)
+  }));
+
+export const WALI_PRODI_OPTIONS = getWaliProdiOptions('Teknik Informatika');
+
+export const PRODI_CODE_MAP = {
+  ...PRODI_CODE_BY_NAME,
+  ...Object.fromEntries(WALI_PRODI_OPTIONS.map((p) => [p.name, p.code]))
+};
+
+export const normalizeProdiForMatch = (prodiName = '') => {
+  const clean = String(prodiName).trim().toLowerCase();
+  if (!clean) return '';
+  if (PRODI_CODE_MAP[prodiName]) return PRODI_CODE_MAP[prodiName].toLowerCase();
+  const matchedKey = Object.keys(PRODI_CODE_MAP).find(
+    (k) => k.toLowerCase() === clean
+  );
+  if (matchedKey) return PRODI_CODE_MAP[matchedKey].toLowerCase();
+  return clean.replace(/^(d2|d3|d4|s2)\s+/i, '');
+};
+
+export const isSameProdi = (prodiA, prodiB) => {
+  if (!prodiA || !prodiB) return false;
+  return normalizeProdiForMatch(prodiA) === normalizeProdiForMatch(prodiB);
+};
 
 export const ANGKATAN_OPTIONS = ['2026', '2025', '2024', '2023'];
 export const KELAS_WALI_OPTIONS = ['A', 'B', 'C', 'D', 'A Malam', 'B Malam'];
@@ -260,7 +303,7 @@ export const computeDosenWaliSummary = (lecturers = [], selectedProdi = 'Semua P
     const scopedClasses =
       selectedProdi === 'Semua Prodi'
         ? dosen.classes || []
-        : (dosen.classes || []).filter((c) => c.prodi === selectedProdi);
+        : (dosen.classes || []).filter((c) => isSameProdi(c.prodi, selectedProdi));
 
     const active = scopedClasses.filter((c) => !c.finished2026);
     const finished = scopedClasses.filter((c) => c.finished2026);
@@ -269,7 +312,7 @@ export const computeDosenWaliSummary = (lecturers = [], selectedProdi = 'Semua P
       activeDosenCount += 1;
       activeClassesCount += active.length;
     } else if (dosen.isCandidate) {
-      if (selectedProdi === 'Semua Prodi' || dosen.homeProdi === selectedProdi) {
+      if (selectedProdi === 'Semua Prodi' || isSameProdi(dosen.homeProdi, selectedProdi)) {
         kandidatCount += 1;
       }
     }
@@ -373,7 +416,7 @@ export const exportDosenWaliToExcel = (lecturers = [], { selectedTahun, selected
     const scoped =
       selectedProdi === 'Semua Prodi'
         ? dosen.classes || []
-        : (dosen.classes || []).filter((c) => c.prodi === selectedProdi);
+        : (dosen.classes || []).filter((c) => isSameProdi(c.prodi, selectedProdi));
 
     const prodis = getLecturerAssignedProdis(dosen, scoped);
     const activeLabels = scoped.filter((c) => !c.finished2026).map((c) => c.label);
@@ -432,14 +475,20 @@ export const downloadDosenWaliTemplate = () => {
 const resolveProdiName = (rawProdi) => {
   const clean = String(rawProdi || '').trim();
   if (!clean) return null;
-  const byName = WALI_PRODI_OPTIONS.find(
+  const byFullOption = WALI_PRODI_OPTIONS.find(
     (p) => p.name.toLowerCase() === clean.toLowerCase()
   );
-  if (byName) return byName.name;
+  if (byFullOption) return byFullOption.name;
   const byCode = WALI_PRODI_OPTIONS.find(
     (p) => p.code.toLowerCase() === clean.toLowerCase()
   );
   if (byCode) return byCode.name;
+  const byNormalized = WALI_PRODI_OPTIONS.find((p) => isSameProdi(p.name, clean));
+  if (byNormalized) return byNormalized.name;
+  const byKnownShort = Object.keys(PRODI_CODE_MAP).find(
+    (k) => k.toLowerCase() === clean.toLowerCase()
+  );
+  if (byKnownShort) return byKnownShort;
   return null;
 };
 

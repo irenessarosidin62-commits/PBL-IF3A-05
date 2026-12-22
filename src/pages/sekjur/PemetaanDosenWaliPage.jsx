@@ -13,8 +13,10 @@ import {
   computeDosenWaliSummary,
   assignDosenWaliClass,
   removeDosenWaliClass,
-  exportDosenWaliToExcel
+  exportDosenWaliToExcel,
+  isSameProdi
 } from '../../components/sekjur/pemetaanDosenWaliUtils';
+import { extractJurusanFromUnit } from '../../constants/competencyConstants';
 import {
   TetapkanDosenWaliDialog,
   DosenWaliImportDialog
@@ -32,6 +34,7 @@ const PemetaanDosenWaliPage = () => {
   const userName = user?.name || 'Qeysha Nadine';
   const userRole =
     user?.role === 'Sekjur' || !user ? 'Sekretaris Jurusan' : user.role;
+  const userJurusan = user?.jurusan || extractJurusanFromUnit(user?.unit);
 
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [activeMenu, setActiveMenu] = useState('wali');
@@ -65,7 +68,7 @@ const PemetaanDosenWaliPage = () => {
         const scopedClasses =
           selectedProdi === 'Semua Prodi'
             ? dosen.classes || []
-            : (dosen.classes || []).filter((c) => c.prodi === selectedProdi);
+            : (dosen.classes || []).filter((c) => isSameProdi(c.prodi, selectedProdi));
 
         return {
           ...dosen,
@@ -77,7 +80,7 @@ const PemetaanDosenWaliPage = () => {
       .filter((dosen) => {
         if (selectedProdi === 'Semua Prodi') return true;
         return (
-          dosen.visibleClasses.length > 0 || dosen.homeProdi === selectedProdi
+          dosen.visibleClasses.length > 0 || isSameProdi(dosen.homeProdi, selectedProdi)
         );
       });
   }, [lecturers, selectedProdi, isTahunActive]);
@@ -213,6 +216,7 @@ const PemetaanDosenWaliPage = () => {
                 onTahunChange={setSelectedTahun}
                 selectedProdi={selectedProdi}
                 onProdiChange={setSelectedProdi}
+                jurusan={userJurusan}
                 includeAllProdi
                 hideSemester
               />
@@ -467,6 +471,7 @@ const PemetaanDosenWaliPage = () => {
           isOpen={isAssignModalOpen}
           onClose={() => setIsAssignModalOpen(false)}
           lecturers={lecturers}
+          jurusan={userJurusan}
           onSubmit={handleAssignSubmit}
         />
       )}

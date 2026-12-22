@@ -23,7 +23,8 @@ const getScoreBadgeWali = (score) => {
 const RekapWaliTable = ({
   data = [],
   emptyMessage = 'Tidak ada data dosen wali yang ditemukan.',
-  onUpdateTindakLanjut
+  onUpdateTindakLanjut,
+  readOnly = false
 }) => {
   // Inline edit state for Rencana Tindak Lanjut
   const [editingId, setEditingId] = useState(null);
@@ -177,9 +178,17 @@ const RekapWaliTable = ({
                         {item.evaluasi}
                       </td>
 
-                      {/* Rencana Tindak Lanjut (Dapat diinput / diedit oleh Kajur) */}
+                      {/* Rencana Tindak Lanjut (Hanya dapat diedit oleh Kajur; mode baca saja untuk Sekjur) */}
                       <td className="py-3.5 px-4 text-left">
-                        {isEditing ? (
+                        {readOnly ? (
+                          <span
+                            className={`text-[13px] font-medium ${
+                              isBelumDiisi ? 'text-[#64748B]' : 'text-[#0F1B33]'
+                            }`}
+                          >
+                            {item.tindakLanjut || '-'}
+                          </span>
+                        ) : isEditing ? (
                           <div className="flex items-center gap-1.5 max-w-[280px]">
                             <input
                               type="text"
@@ -252,13 +261,15 @@ const RekapWaliTable = ({
       </div>
 
       {/* Datalist saran untuk mempercepat input Kajur */}
-      <datalist id="rencana-suggestions">
-        <option value="Pendampingan peraturan akademik" />
-        <option value="Pelatihan perwalian" />
-        <option value="Bimbingan konseling mahasiswa" />
-        <option value="Sosialisasi kurikulum dan silabus" />
-        <option value="Peningkatan motivasi & komunikasi" />
-      </datalist>
+      {!readOnly && (
+        <datalist id="rencana-suggestions">
+          <option value="Pendampingan peraturan akademik" />
+          <option value="Pelatihan perwalian" />
+          <option value="Bimbingan konseling mahasiswa" />
+          <option value="Sosialisasi kurikulum dan silabus" />
+          <option value="Peningkatan motivasi & komunikasi" />
+        </datalist>
+      )}
 
       {/* Skala Kompetensi Dosen Wali (Skala 1–5, matching Figma design) */}
       <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-[12px] sm:text-[13px] text-[#0F1B33]">

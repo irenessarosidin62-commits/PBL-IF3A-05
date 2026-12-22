@@ -1,7 +1,15 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { X, Check, Upload, FileSpreadsheet, Loader2, AlertTriangle } from 'lucide-react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
-  WALI_PRODI_OPTIONS,
+  X,
+  Check,
+  Upload,
+  FileSpreadsheet,
+  Loader2,
+  AlertTriangle
+} from 'lucide-react';
+import { getProdiByJurusan } from '../../constants/competencyConstants';
+import SekjurSelectDropdown from './SekjurSelectDropdown';
+import {
   ANGKATAN_OPTIONS,
   KELAS_WALI_OPTIONS,
   downloadDosenWaliTemplate,
@@ -12,24 +20,41 @@ export const TetapkanDosenWaliDialog = ({
   isOpen,
   onClose,
   lecturers = [],
+  jurusan = 'Teknik Informatika',
   onSubmit
 }) => {
-  const [prodi, setProdi] = useState('Teknik Informatika');
+  const prodiList = useMemo(() => getProdiByJurusan(jurusan), [jurusan]);
+  const [prodi, setProdi] = useState(() => prodiList[0] || 'D3 Teknik Informatika');
   const [angkatan, setAngkatan] = useState('2026');
   const [kelas, setKelas] = useState('A');
   const [dosenId, setDosenId] = useState(() => String(lecturers[4]?.id || lecturers[0]?.id || '5'));
+  const [openDropdown, setOpenDropdown] = useState(null); // 'prodi' | 'angkatan' | 'kelas' | 'dosen' | null
   const [error, setError] = useState('');
 
   useEffect(() => {
     if (!isOpen) return undefined;
     const handleKeyDown = (e) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        if (openDropdown) {
+          setOpenDropdown(null);
+        } else {
+          onClose();
+        }
+      }
     };
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+  }, [isOpen, onClose, openDropdown]);
 
   if (!isOpen) return null;
+
+  const prodiOptions = prodiList.map((name) => ({ value: name, label: name }));
+  const angkatanOptions = ANGKATAN_OPTIONS.map((yr) => ({ value: yr, label: yr }));
+  const kelasOptions = KELAS_WALI_OPTIONS.map((kls) => ({ value: kls, label: kls }));
+  const lecturerOptions = lecturers.map((d) => ({
+    value: String(d.id),
+    label: `${d.name} (NIP: ${d.nip})`
+  }));
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -50,14 +75,14 @@ export const TetapkanDosenWaliDialog = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0A2352]/60 animate-fade-in"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0A2352]/60 animate-fade-in font-sans"
       role="dialog"
       aria-modal="true"
       aria-labelledby="tetapkan-wali-dialog-title"
     >
-      <div className="bg-white rounded-[16px] border border-[#D8E0EE] shadow-2xl w-full max-w-lg overflow-hidden">
+      <div className="bg-white rounded-[16px] border border-[#D8E0EE] shadow-2xl w-full max-w-lg overflow-visible">
         {/* Modal Header */}
-        <div className="flex items-center justify-between px-6 py-4.5 border-b border-[#E2E8F0] bg-[#F8FAFC]">
+        <div className="flex items-center justify-between px-6 py-4.5 border-b border-[#E2E8F0] bg-[#F8FAFC] rounded-t-[16px]">
           <div>
             <h3
               id="tetapkan-wali-dialog-title"
@@ -89,109 +114,83 @@ export const TetapkanDosenWaliDialog = ({
             )}
 
             {/* 1. Prodi */}
-            <div>
-              <label
-                htmlFor="modal-wali-prodi"
-                className="block text-[13px] font-bold text-[#0F1B33] mb-1.5"
-              >
-                Prodi
-              </label>
-              <select
-                id="modal-wali-prodi"
-                value={prodi}
-                onChange={(e) => {
-                  setProdi(e.target.value);
-                  setError('');
-                }}
-                className="w-full h-[42px] px-3.5 bg-white border border-[#CBD5E1] rounded-[10px] text-[13.5px] font-medium text-[#0F1B33] focus:outline-none focus:border-[#1B4FD8] focus:ring-[3px] focus:ring-[#D6DFF8] cursor-pointer"
-              >
-                {WALI_PRODI_OPTIONS.map((p) => (
-                  <option key={p.code} value={p.name}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <SekjurSelectDropdown
+              id="modal-wali-prodi"
+              label="Prodi"
+              options={prodiOptions}
+              value={prodi}
+              onChange={(val) => {
+                setProdi(val);
+                setError('');
+              }}
+              isOpen={openDropdown === 'prodi'}
+              onToggle={() =>
+                setOpenDropdown((prev) => (prev === 'prodi' ? null : 'prodi'))
+              }
+              onCloseDropdown={() => setOpenDropdown(null)}
+              menuWidthClass="w-full min-w-full"
+            />
 
             {/* 2 & 3. Angkatan + Kelas */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-              <div>
-                <label
-                  htmlFor="modal-wali-angkatan"
-                  className="block text-[13px] font-bold text-[#0F1B33] mb-1.5"
-                >
-                  Angkatan
-                </label>
-                <select
-                  id="modal-wali-angkatan"
-                  value={angkatan}
-                  onChange={(e) => {
-                    setAngkatan(e.target.value);
-                    setError('');
-                  }}
-                  className="w-full h-[42px] px-3.5 bg-white border border-[#CBD5E1] rounded-[10px] text-[13.5px] font-medium text-[#0F1B33] focus:outline-none focus:border-[#1B4FD8] focus:ring-[3px] focus:ring-[#D6DFF8] cursor-pointer"
-                >
-                  {ANGKATAN_OPTIONS.map((yr) => (
-                    <option key={yr} value={yr}>
-                      {yr}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <SekjurSelectDropdown
+                id="modal-wali-angkatan"
+                label="Angkatan"
+                options={angkatanOptions}
+                value={angkatan}
+                onChange={(val) => {
+                  setAngkatan(val);
+                  setError('');
+                }}
+                isOpen={openDropdown === 'angkatan'}
+                onToggle={() =>
+                  setOpenDropdown((prev) =>
+                    prev === 'angkatan' ? null : 'angkatan'
+                  )
+                }
+                onCloseDropdown={() => setOpenDropdown(null)}
+                menuWidthClass="w-full min-w-full"
+              />
 
-              <div>
-                <label
-                  htmlFor="modal-wali-kelas"
-                  className="block text-[13px] font-bold text-[#0F1B33] mb-1.5"
-                >
-                  Kelas
-                </label>
-                <select
-                  id="modal-wali-kelas"
-                  value={kelas}
-                  onChange={(e) => {
-                    setKelas(e.target.value);
-                    setError('');
-                  }}
-                  className="w-full h-[42px] px-3.5 bg-white border border-[#CBD5E1] rounded-[10px] text-[13.5px] font-medium text-[#0F1B33] focus:outline-none focus:border-[#1B4FD8] focus:ring-[3px] focus:ring-[#D6DFF8] cursor-pointer"
-                >
-                  {KELAS_WALI_OPTIONS.map((kls) => (
-                    <option key={kls} value={kls}>
-                      {kls}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <SekjurSelectDropdown
+                id="modal-wali-kelas"
+                label="Kelas"
+                options={kelasOptions}
+                value={kelas}
+                onChange={(val) => {
+                  setKelas(val);
+                  setError('');
+                }}
+                isOpen={openDropdown === 'kelas'}
+                onToggle={() =>
+                  setOpenDropdown((prev) => (prev === 'kelas' ? null : 'kelas'))
+                }
+                onCloseDropdown={() => setOpenDropdown(null)}
+                menuWidthClass="w-full min-w-full"
+              />
             </div>
 
             {/* 4. Dosen Wali */}
-            <div>
-              <label
-                htmlFor="modal-wali-dosen"
-                className="block text-[13px] font-bold text-[#0F1B33] mb-1.5"
-              >
-                Dosen Wali
-              </label>
-              <select
-                id="modal-wali-dosen"
-                value={dosenId}
-                onChange={(e) => {
-                  setDosenId(e.target.value);
-                  setError('');
-                }}
-                className="w-full h-[42px] px-3.5 bg-white border border-[#CBD5E1] rounded-[10px] text-[13.5px] font-medium text-[#0F1B33] focus:outline-none focus:border-[#1B4FD8] focus:ring-[3px] focus:ring-[#D6DFF8] cursor-pointer"
-              >
-                {lecturers.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.name} (NIP: {d.nip})
-                  </option>
-                ))}
-              </select>
-            </div>
+            <SekjurSelectDropdown
+              id="modal-wali-dosen"
+              label="Dosen Wali"
+              options={lecturerOptions}
+              value={dosenId}
+              onChange={(val) => {
+                setDosenId(val);
+                setError('');
+              }}
+              isOpen={openDropdown === 'dosen'}
+              onToggle={() =>
+                setOpenDropdown((prev) => (prev === 'dosen' ? null : 'dosen'))
+              }
+              onCloseDropdown={() => setOpenDropdown(null)}
+              menuWidthClass="w-full min-w-full"
+            />
           </div>
 
           {/* Footer Buttons */}
-          <div className="flex items-center justify-end gap-3 px-6 py-4 bg-[#F8FAFC] border-t border-[#E2E8F0]">
+          <div className="flex items-center justify-end gap-3 px-6 py-4 bg-[#F8FAFC] border-t border-[#E2E8F0] rounded-b-[16px]">
             <button
               type="button"
               onClick={onClose}
@@ -201,7 +200,7 @@ export const TetapkanDosenWaliDialog = ({
             </button>
             <button
               type="submit"
-              className="h-[42px] px-5 bg-[#1B4FD8] hover:bg-[#153EB5] text-white font-bold text-[13.5px] rounded-[10px] shadow-xs inline-flex items-center gap-2 transition-colors cursor-pointer"
+              className="h-[42px] px-5 bg-[#0A2352] hover:bg-[#071A3D] text-white font-bold text-[13.5px] rounded-[10px] shadow-xs inline-flex items-center gap-2 transition-colors cursor-pointer"
             >
               <Check size={16} strokeWidth={2.5} />
               <span>Tetapkan</span>

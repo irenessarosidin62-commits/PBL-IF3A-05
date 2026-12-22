@@ -22,6 +22,11 @@ import {
   calculateLecturerLoadRecap,
   exportDistribusiBebanToExcel
 } from '../../components/sekjur/distribusiBebanUtils';
+import { isSameProdi } from '../../components/sekjur/pemetaanDosenWaliUtils';
+import {
+  extractJurusanFromUnit,
+  getProdiByJurusan
+} from '../../constants/competencyConstants';
 
 const WORKFLOW_STEPS = [
   { id: 1, title: 'Beban disusun', desc: 'Sekjur' },
@@ -93,6 +98,8 @@ const DistribusiBebanPage = () => {
   const userNik = user?.nik || user?.nip || 'sekjur123';
   const userRole =
     user?.role === 'Sekjur' || !user ? 'Sekretaris Jurusan' : user.role;
+  const userJurusan =
+    user?.jurusan || extractJurusanFromUnit(user?.unit || user?.prodi);
 
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [activeMenu, setActiveMenu] = useState('beban');
@@ -100,7 +107,12 @@ const DistribusiBebanPage = () => {
   // Top Header Filters
   const [selectedTahun, setSelectedTahun] = useState('2026/2027');
   const [selectedSemester, setSelectedSemester] = useState('Ganjil');
-  const [selectedProdi, setSelectedProdi] = useState('Teknik Informatika');
+  const [selectedProdi, setSelectedProdi] = useState(
+    () =>
+      getProdiByJurusan(
+        user?.jurusan || extractJurusanFromUnit(user?.unit || user?.prodi)
+      )[0] || 'D3 Teknik Informatika'
+  );
 
   // Hydrate persisted state cleanly
   const [initialSaved] = useState(() => loadStoredDistribusiState());
@@ -127,7 +139,7 @@ const DistribusiBebanPage = () => {
   const currentCourses = useMemo(() => {
     if (!isPeriodActive) return [];
     if (selectedProdi === 'Semua Prodi') return courses;
-    return courses.filter((c) => c.prodi === selectedProdi);
+    return courses.filter((c) => isSameProdi(c.prodi, selectedProdi));
   }, [courses, selectedProdi, isPeriodActive]);
 
   const availableSemesters = useMemo(
@@ -440,6 +452,7 @@ const DistribusiBebanPage = () => {
                 onSemesterChange={setSelectedSemester}
                 selectedProdi={selectedProdi}
                 onProdiChange={handleProdiChange}
+                jurusan={userJurusan}
                 includeAllProdi
               />
             </div>
