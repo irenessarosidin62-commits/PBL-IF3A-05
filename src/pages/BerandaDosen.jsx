@@ -2,407 +2,48 @@ import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   ChevronDown,
-  ChevronUp,
+  ChevronLeft,
+  ChevronRight,
   LogOut,
   CheckCircle2,
   AlertCircle,
   Info,
-  BookOpen,
-  ClipboardList
+  CalendarClock,
+  Lock,
+  Search,
+  SkipForward
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import logo from '../assets/logo.png';
-import EmptyState from '../components/dosen/EmptyState';
+import CompetencyScaleGuide from '../components/laboran/CompetencyScaleGuide';
+import Toast from '../components/common/Toast';
+import {
+  ACADEMIC_YEARS,
+  SEMESTERS,
+  SCORE_OPTIONS,
+  getPeriodDeadlineInfo,
+  getLaboranProdis
+} from '../constants/laboranCompetencyConstants';
+import {
+  ADVISOR_ASPECTS,
+  extractJurusanFromUnit
+} from '../constants/competencyConstants';
+import {
+  fetchDosenCompetencyPeriod,
+  saveDraftDosenCompetencies,
+  submitDosenCompetencies,
+  isCourseInSemester
+} from '../services/dosenCompetencyService';
 
-// Dataset mata kuliah terpisah dan realistis per program studi
-const COURSES_BY_PRODI = {
-  'Teknik Informatika': [
-    {
-      id: 'ti-1',
-      code: 'IF318',
-      name: 'Statistika',
-      semester: 3,
-      sks: 2,
-      score: '6',
-      description: 'Mata kuliah ini membahas konsep dasar probabilitas, statistika deskriptif, inferensial, serta penerapannya dalam analisis data komputasi.'
-    },
-    {
-      id: 'ti-2',
-      code: 'PK31F',
-      name: 'Pendidikan Kewarganegaraan',
-      semester: 3,
-      sks: 5,
-      score: '5',
-      description: 'Mata kuliah ini membentuk wawasan kebangsaan, integritas, dan kesadaran hak dan kewajiban warga negara dalam konteks profesional TI.'
-    },
-    {
-      id: 'ti-3',
-      code: 'IF314',
-      name: 'Proyek Inovasi Agile',
-      semester: 1,
-      sks: 6,
-      score: '7',
-      description: 'Mata kuliah berbasis proyek tim untuk mengembangkan produk perangkat lunak menggunakan metodologi Scrum dan prinsip Agile.'
-    },
-    {
-      id: 'ti-4',
-      code: 'IF317',
-      name: 'Interaksi Manusia Komputer',
-      semester: 1,
-      sks: 4,
-      score: '8',
-      description: 'Mata kuliah ini mempelajari prinsip desain antarmuka pengguna (UI), pengalaman pengguna (UX), evaluasi heuristik, dan pengujian kegunaan.'
-    },
-    {
-      id: 'ti-5',
-      code: 'IF315',
-      name: 'Rekayasa Perangkat Lunak Lanjut',
-      semester: 3,
-      sks: 3,
-      score: '-',
-      description: 'Mata kuliah ini mendalami arsitektur perangkat lunak lanjutan, pola desain, pengujian otomatis, dan DevOps.'
-    },
-    {
-      id: 'ti-6',
-      code: 'IF316',
-      name: 'Mata Kuliah Pilihan Web',
-      semester: 3,
-      sks: 2,
-      score: '-',
-      description: 'Mata kuliah ini membahas konsep dan praktik pengembangan aplikasi web modern dengan menggunakan framework.'
-    },
-  ],
-  'Rekayasa Keamanan Siber': [
-    {
-      id: 'rks-1',
-      code: 'KS301',
-      name: 'Kriptografi Terapan',
-      semester: 3,
-      sks: 3,
-      score: '7',
-      description: 'Mempelajari prinsip enkripsi simetris, asimetris, fungsi hash, tanda tangan digital, serta implementasi protokol keamanan data.'
-    },
-    {
-      id: 'rks-2',
-      code: 'KS302',
-      name: 'Keamanan Jaringan Komputer',
-      semester: 3,
-      sks: 4,
-      score: '6',
-      description: 'Membahas arsitektur keamanan jaringan, firewall, IDS/IPS, VPN, serta mitigasi serangan siber pada infrastruktur jaringan.'
-    },
-    {
-      id: 'rks-3',
-      code: 'KS303',
-      name: 'Forensik Digital',
-      semester: 3,
-      sks: 3,
-      score: '-',
-      description: 'Membahas teknik investigasi bukti digital, penanganan insiden, analisis memori, disk forensik, dan pelaporan rantai bukti.'
-    },
-    {
-      id: 'rks-4',
-      code: 'KS304',
-      name: 'Etika Peretasan & Penetrasi',
-      semester: 3,
-      sks: 4,
-      score: '5',
-      description: 'Mempelajari metodologi penetration testing, eksploitasi kerentanan, vulnerability assessment, dan etika keamanan siber.'
-    },
-    {
-      id: 'rks-5',
-      code: 'KS305',
-      name: 'Keamanan Sistem Operasi',
-      semester: 3,
-      sks: 3,
-      score: '-',
-      description: 'Mendalami hardening sistem operasi Linux dan Windows, manajemen hak akses, kontrol proses, dan audit keamanan sistem.'
-    },
-  ],
-  'Teknologi Rekayasa Multimedia': [
-    {
-      id: 'trm-1',
-      code: 'TR301',
-      name: 'Pemodelan 3D dan Animasi',
-      semester: 3,
-      sks: 4,
-      score: '8',
-      description: 'Mempelajari teknik pemodelan objek 3D, texturing, rigging, lighting, dan animasi karakter untuk produksi multimedia.'
-    },
-    {
-      id: 'trm-2',
-      code: 'TR302',
-      name: 'Desain Audio Visual',
-      semester: 3,
-      sks: 3,
-      score: '6',
-      description: 'Membahas prinsip sinematografi, perekaman suara, teknik editing video digital, color grading, dan pengolahan audio pascaproduksi.'
-    },
-    {
-      id: 'trm-3',
-      code: 'TR303',
-      name: 'Pemrograman Game',
-      semester: 3,
-      sks: 4,
-      score: '-',
-      description: 'Mempelajari arsitektur game engine, logika fisika permainan, sistem gameplay, scripting, dan integrasi aset 2D/3D.'
-    },
-    {
-      id: 'trm-4',
-      code: 'TR304',
-      name: 'Efek Visual Digital',
-      semester: 3,
-      sks: 3,
-      score: '7',
-      description: 'Membahas teknik compositing, motion tracking, particle system, green screen, dan integrasi CGI dengan footage live-action.'
-    },
-    {
-      id: 'trm-5',
-      code: 'TR305',
-      name: 'Desain Interaktif UI/UX Multimedia',
-      semester: 3,
-      sks: 3,
-      score: '-',
-      description: 'Membahas perancangan antarmuka interaktif, micro-interaction, prototipe multimedia, dan pengujian pengalaman pengguna.'
-    },
-  ],
-  // Prodi Animasi
-  'Animasi': [
-    {
-      id: 'an-1',
-      code: 'AN101',
-      name: 'Prinsip Dasar Animasi 2D',
-      semester: 1,
-      sks: 3,
-      score: '7',
-      description: 'Mata kuliah ini mempelajari 12 prinsip dasar animasi, teknik timing & spacing, pose-to-pose, dan perancangan gerak 2D frame-by-frame.'
-    },
-    {
-      id: 'an-2',
-      code: 'AN102',
-      name: 'Desain Karakter dan Konsep Seni',
-      semester: 1,
-      sks: 3,
-      score: '8',
-      description: 'Membahas anatomi dasar, visual storytelling, eksplorasi siluet, konsep warna, dan pembuatan model sheet karakter animasi.'
-    },
-    {
-      id: 'an-3',
-      code: 'AN201',
-      name: 'Pemodelan Karakter 3D',
-      semester: 3,
-      sks: 4,
-      score: '6',
-      description: 'Mempelajari teknik digital sculpting, retopology, UV unwrapping, baking texture, dan pembuatan model 3D siap animasi.'
-    },
-    {
-      id: 'an-4',
-      code: 'AN202',
-      name: 'Rigging dan Animasi 3D',
-      semester: 3,
-      sks: 4,
-      score: '-',
-      description: 'Membahas perancangan skeletal hierarchy, inverse kinematics (IK/FK), skin weighting, facial blendshapes, dan animasi gerak karakter 3D.'
-    },
-    {
-      id: 'an-5',
-      code: 'AN301',
-      name: 'Tata Cahaya dan Rendering',
-      semester: 3,
-      sks: 3,
-      score: '7',
-      description: 'Membahas prinsip three-point lighting, physical based rendering (PBR), ambient occlusion, render passes, dan compositing visual animasi.'
-    },
-    {
-      id: 'an-6',
-      code: 'AN302',
-      name: 'Papan Cerita dan Tata Sinema Digital',
-      semester: 3,
-      sks: 2,
-      score: '-',
-      description: 'Mempelajari perancangan storyboard, animatic, camera framing, continuity editing, dan dramatisasi visual sinematik.'
-    }
-  ],
-  // Prodi Teknik Rekayasa Perangkat Lunak (TRPL) - Disesuaikan dengan data mata kuliah aktor Laboran
-  'Teknik Rekayasa Perangkat Lunak': [
-    {
-      id: 'tr-1',
-      code: 'TR101',
-      name: 'Algoritma dan Struktur Data Terapan',
-      semester: 1,
-      sks: 3,
-      score: '7',
-      description: 'Mata kuliah ini membahas struktur data fundamental, analisis kompleksitas algoritma, dan implementasi efisien dalam rekayasa perangkat lunak.'
-    },
-    {
-      id: 'tr-2',
-      code: 'TR102',
-      name: 'Basis Data Terapan',
-      semester: 1,
-      sks: 3,
-      score: '6',
-      description: 'Membahas perancangan basis data relasional dan non-relasional, indexing, optimasi query, dan replikasi basis data terdistribusi.'
-    },
-    {
-      id: 'tr-3',
-      code: 'TR201',
-      name: 'Pemrograman Berorientasi Objek Lanjut',
-      semester: 3,
-      sks: 4,
-      score: '8',
-      description: 'Penerapan konsep OOP mutakhir, clean code, modularitas, asynchronous programming, dan pengujian unit.'
-    },
-    {
-      id: 'tr-4',
-      code: 'TR202',
-      name: 'Manajemen Konfigurasi dan Rilis',
-      semester: 3,
-      sks: 2,
-      score: '-',
-      description: 'Membahas version control sistematis, branching strategy, release management, otomatisasi build, dan continuous integration.'
-    },
-    {
-      id: 'tr-5',
-      code: 'TR301',
-      name: 'Keamanan Aplikasi Web dan Mobile',
-      semester: 5,
-      sks: 3,
-      score: '-',
-      description: 'Analisis kerentanan keamanan perangkat lunak berdasarkan standar OWASP, mekanisme otentikasi/otorisasi aman, dan audit kode.'
-    },
-    {
-      id: 'tr-6',
-      code: 'TR302',
-      name: 'Pengujian dan Penjaminan Kualitas PL',
-      semester: 5,
-      sks: 3,
-      score: '-',
-      description: 'Metodologi software quality assurance (SQA), end-to-end testing, test automation, dan audit kualitas perangkat lunak.'
-    }
-  ],
-  'Teknik Geomatika': []
-};
-
-// Alias TRPL ke Teknik Rekayasa Perangkat Lunak
-COURSES_BY_PRODI['TRPL'] = COURSES_BY_PRODI['Teknik Rekayasa Perangkat Lunak'];
-
-const PRODI_OPTIONS = [
-  'Teknik Informatika',
-  'Teknik Rekayasa Perangkat Lunak',
-  'Animasi',
-  'Rekayasa Keamanan Siber',
-  'Teknologi Rekayasa Multimedia',
-  'Teknik Geomatika'
-];
-
-const TAHUN_OPTIONS = ['2026/2027', '2025/2026', '2024/2025'];
-const SEMESTER_OPTIONS = ['Ganjil', 'Genap'];
-
-const initialAspectsWali = [
-  {
-    id: 101,
-    letter: 'A',
-    title: 'Pengetahuan terhadap proses perwalian',
-    score: '4',
-    options: [
-      { level: '1', text: '1. Tidak tahu terhadap proses bisnisnya.' },
-      { level: '2', text: '2. Pernah membaca proses bisnisnya' },
-      { level: '3', text: '3. Pernah membaca proses bisnis, prosedur dan seluruh dokumen terkait' },
-      { level: '4', text: '4. Pernah melaksanakan seluruh proses bisnis, prosedur dan dokumen terkait.' },
-      { level: '5', text: '5. Pernah melaksanakan dan saya mempunyai usulan perbaikan.' },
-    ]
-  },
-  {
-    id: 102,
-    letter: 'B',
-    title: 'Pengetahuan terhadap proses penanganan biaya kuliah',
-    score: null,
-    options: [
-      { level: '1', text: '1. Tidak tahu terhadap proses bisnisnya.' },
-      { level: '2', text: '2. Pernah membaca proses bisnisnya' },
-      { level: '3', text: '3. Pernah membaca proses bisnis, prosedur dan seluruh dokumen terkait' },
-      { level: '4', text: '4. Pernah melaksanakan seluruh proses bisnis, prosedur dan dokumen terkait.' },
-      { level: '5', text: '5. Pernah melaksanakan dan saya mempunyai usulan perbaikan.' },
-    ]
-  },
-  {
-    id: 103,
-    letter: 'C',
-    title: 'Pengetahuan terhadap kurikulum dan silabus',
-    score: null,
-    options: [
-      { level: '1', text: '1. Tidak tahu terhadap proses bisnisnya.' },
-      { level: '2', text: '2. Pernah membaca proses bisnisnya' },
-      { level: '3', text: '3. Pernah membaca proses bisnis, prosedur dan seluruh dokumen terkait' },
-      { level: '4', text: '4. Pernah melaksanakan seluruh proses bisnis, prosedur dan dokumen terkait.' },
-      { level: '5', text: '5. Pernah melaksanakan dan saya mempunyai usulan perbaikan.' },
-    ]
-  },
-  {
-    id: 104,
-    letter: 'D',
-    title: 'Pengetahuan terhadap peraturan akademik',
-    score: null,
-    options: [
-      { level: '1', text: '1. Tidak tahu terhadap proses bisnisnya.' },
-      { level: '2', text: '2. Pernah membaca proses bisnisnya' },
-      { level: '3', text: '3. Pernah membaca proses bisnis, prosedur dan seluruh dokumen terkait' },
-      { level: '4', text: '4. Pernah melaksanakan seluruh proses bisnis, prosedur dan dokumen terkait.' },
-      { level: '5', text: '5. Pernah melaksanakan dan saya mempunyai usulan perbaikan.' },
-    ]
-  },
-  {
-    id: 105,
-    letter: 'E',
-    title: 'Kemampuan berkomunikasi',
-    score: null,
-    options: [
-      { level: '1', text: '1. Tidak tahu terhadap proses bisnisnya.' },
-      { level: '2', text: '2. Pernah membaca proses bisnisnya' },
-      { level: '3', text: '3. Pernah membaca proses bisnis, prosedur dan seluruh dokumen terkait' },
-      { level: '4', text: '4. Pernah melaksanakan seluruh proses bisnis, prosedur dan dokumen terkait.' },
-      { level: '5', text: '5. Pernah melaksanakan dan saya mempunyai usulan perbaikan.' },
-    ]
-  },
-  {
-    id: 106,
-    letter: 'F',
-    title: 'Kemampuan memberikan motivasi',
-    score: null,
-    options: [
-      { level: '1', text: '1. Tidak tahu terhadap proses bisnisnya.' },
-      { level: '2', text: '2. Pernah membaca proses bisnisnya' },
-      { level: '3', text: '3. Pernah membaca proses bisnis, prosedur dan seluruh dokumen terkait' },
-      { level: '4', text: '4. Pernah melaksanakan seluruh proses bisnis, prosedur dan dokumen terkait.' },
-      { level: '5', text: '5. Pernah melaksanakan dan saya mempunyai usulan perbaikan.' },
-    ]
-  },
-];
-
-const pengajarScaleOptions = [
-  { value: '-', label: 'Pilih Nilai' },
-  { value: '0', label: '0 - Tidak tahu' },
-  { value: '1', label: '1 - Mengetahui definisi' },
-  { value: '2', label: '2 - Mengklasifikasi konten' },
-  { value: '3', label: '3 - Mendemonstrasikan konten' },
-  { value: '4', label: '4 - Menganalisis konten' },
-  { value: '5', label: '5 - Memprediksi dan mengelaborasi' },
-  { value: '6', label: '6 - Membandingkan dan menyimpulkan' },
-  { value: '7', label: '7 - Mengevaluasi dan menjustifikasi' },
-  { value: '8', label: '8 - Mengembangkan' },
-];
-
-const pengajarScaleGuide = [
-  { point: 0, desc: 'Tidak tahu' },
-  { point: 1, desc: 'Mengetahui definisi mata kuliah' },
-  { point: 2, desc: 'Poin 1 + mampu mengklasifikasi konten mata kuliah' },
-  { point: 3, desc: 'Poin 1 + Poin 2 + mampu mendemonstrasikan konten mata kuliah' },
-  { point: 4, desc: 'Poin 1 + Poin 2 + Poin 3 + mampu menganalisis konten mata kuliah' },
-  { point: 5, desc: 'Poin 1 + Poin 2 + Poin 3 + Poin 4 + mampu memprediksi dan mengelaborasi konten mata kuliah' },
-  { point: 6, desc: 'Poin 1 + Poin 2 + Poin 3 + Poin 4 + Poin 5 + mampu membandingkan, mengintegrasikan dan menyimpulkan konten mata kuliah' },
-  { point: 7, desc: 'Poin 1 + Poin 2 + Poin 3 + Poin 4 + Poin 5 + Poin 6 + mampu mengevaluasi dan menjustifikasi konten mata kuliah' },
-  { point: 8, desc: 'Poin 1 + Poin 2 + Poin 3 + Poin 4 + Poin 5 + Poin 6 + Poin 7 + mampu mengembangkan konten mata kuliah' },
-];
+const ADVISOR_ASPECT_ITEMS = ADVISOR_ASPECTS.map((aspect, idx) => ({
+  id: 101 + idx,
+  letter: aspect.code,
+  title: aspect.title,
+  options: aspect.levels.map((desc, lvlIdx) => ({
+    level: String(lvlIdx + 1),
+    text: `${lvlIdx + 1}. ${desc}`
+  }))
+}));
 
 const getInitials = (name) => {
   if (!name || typeof name !== 'string') return '??';
@@ -412,134 +53,437 @@ const getInitials = (name) => {
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 };
 
+const getProdiStatusBadgeClass = (status) => {
+  if (status === 'Terisi') {
+    return 'bg-success-bg text-success-text';
+  }
+  if (status === 'Dilewati') {
+    return 'bg-[#FEF3C7] text-[#B45309]';
+  }
+  return 'bg-[#FEE4E2] text-danger';
+};
+
+// Dropdown periode identik dengan LaboranCompetencyPage
+const PeriodDropdown = ({
+  label,
+  options,
+  value,
+  onChange,
+  widthClass = 'w-auto'
+}) => {
+  const [isOpen, setIsOpen] = useState(false);
+  const ref = useRef(null);
+
+  useEffect(() => {
+    const handleClickOutside = (e) => {
+      if (ref.current && !ref.current.contains(e.target)) {
+        setIsOpen(false);
+      }
+    };
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setIsOpen(false);
+      }
+    };
+    if (isOpen) {
+      document.addEventListener('mousedown', handleClickOutside);
+      document.addEventListener('keydown', handleKeyDown);
+    }
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isOpen]);
+
+  return (
+    <div className={`relative ${widthClass}`} ref={ref}>
+      <button
+        type="button"
+        onClick={() => setIsOpen((prev) => !prev)}
+        className={`w-full h-[48px] px-3 bg-white border rounded-[10px] flex items-center justify-between gap-2 text-left transition-all cursor-pointer ${
+          isOpen
+            ? 'border-royal-blue ring-2 ring-royal-blue/20'
+            : 'border-line hover:border-slate/40 shadow-2xs'
+        }`}
+        aria-haspopup="listbox"
+        aria-expanded={isOpen}
+      >
+        <div className="min-w-0">
+          <span className="block text-[10px] text-royal-blue font-bold leading-tight truncate">
+            {label}
+          </span>
+          <span className="block text-[13px] font-bold text-ink leading-tight mt-0.5 truncate">
+            {value}
+          </span>
+        </div>
+        <ChevronDown
+          size={16}
+          className={`text-slate shrink-0 transition-transform duration-200 ${
+            isOpen ? 'rotate-180' : ''
+          }`}
+        />
+      </button>
+
+      {isOpen && (
+        <div
+          className="absolute right-0 mt-1.5 w-full min-w-[130px] bg-white border border-line rounded-[12px] p-1.5 shadow-xl z-30 animate-fade-in space-y-1"
+          role="listbox"
+        >
+          {options.map((opt) => {
+            const isSelected = value === opt;
+            return (
+              <button
+                key={opt}
+                type="button"
+                onClick={() => {
+                  onChange(opt);
+                  setIsOpen(false);
+                }}
+                className={`w-full text-left px-3 py-2 rounded-[8px] text-[13px] transition-colors cursor-pointer ${
+                  isSelected
+                    ? 'bg-tint text-royal-blue font-semibold border border-royal-blue/50'
+                    : 'text-ink font-normal hover:bg-slate/5'
+                }`}
+                role="option"
+                aria-selected={isSelected}
+              >
+                {opt}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+};
+
 const BerandaDosen = () => {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
 
-  // Filters state (REVISI 1 & 2)
+  const fallbackJurusan =
+    user?.jurusan || extractJurusanFromUnit(user?.unit || user?.prodi);
+
+  // Filter periode (Tahun Ajaran & Semester saja di header, sama dengan Laboran)
   const [selectedTahun, setSelectedTahun] = useState('2026/2027');
   const [selectedSemester, setSelectedSemester] = useState('Ganjil');
-  const [selectedProdi, setSelectedProdi] = useState('Teknik Informatika');
+  const [currentStep, setCurrentStep] = useState(0);
 
-  // Semester / Tahun aktif hanya Ganjil 2026/2027 (REVISI 1)
-  const isActivePeriod = selectedTahun === '2026/2027' && selectedSemester === 'Ganjil';
+  // Data dari backend MySQL
+  const [dosenProfile, setDosenProfile] = useState(null);
+  const [prodiList, setProdiList] = useState(() =>
+    getLaboranProdis(fallbackJurusan)
+  );
+  const [coursesByProdi, setCoursesByProdi] = useState({});
+  const [skippedProdis, setSkippedProdis] = useState({});
+  const [waliScores, setWaliScores] = useState({
+    A: null,
+    B: null,
+    C: null,
+    D: null,
+    E: null,
+    F: null
+  });
+  const [submittedAt, setSubmittedAt] = useState(null);
+  const [serverDeadlineInfo, setServerDeadlineInfo] = useState(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Dropdown open states
-  const [openDropdown, setOpenDropdown] = useState(null); // 'tahun' | 'semester' | 'prodi' | null
+  const deadlineInfo =
+    serverDeadlineInfo ||
+    getPeriodDeadlineInfo(selectedTahun, selectedSemester);
+  const isReadOnly = deadlineInfo.isExpired;
+
+  // Profile popover
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const profileDropdownRef = useRef(null);
 
-  // Tab & Search state
+  // Tab, Search, & Semester Filter
   const [activeTab, setActiveTab] = useState('pengajar'); // 'pengajar' | 'wali'
-  const [isScaleOpen, setIsScaleOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [selectedSemesterFilter, setSelectedSemesterFilter] = useState('all');
+  const [isSemesterDropdownOpen, setIsSemesterDropdownOpen] = useState(false);
+  const semesterDropdownRef = useRef(null);
 
-  // Course scores state per prodi (REVISI 2)
-  const [scoresByProdi, setScoresByProdi] = useState(() => {
-    const initial = {};
-    Object.keys(COURSES_BY_PRODI).forEach((prodiKey) => {
-      initial[prodiKey] = {};
-      COURSES_BY_PRODI[prodiKey].forEach((c) => {
-        initial[prodiKey][c.id] = c.score;
-      });
-    });
-    return initial;
-  });
+  // Read-only course description popover (sama dengan Laboran)
+  const [activeCourseDesc, setActiveCourseDesc] = useState(null);
+  const descPopoverRef = useRef(null);
 
-  // Aspects state (Bagian B - Dosen Wali)
-  const [aspectsWali, setAspectsWali] = useState(initialAspectsWali);
-
-  // Tooltip state
-  const [activeTooltipCourse, setActiveTooltipCourse] = useState(null);
-
-  // Toast & Modal state
-  const [toast, setToast] = useState(null);
+  // Toast & modal konfirmasi
+  const [toast, setToast] = useState({ message: '', type: 'success' });
   const [showConfirmModal, setShowConfirmModal] = useState(false);
 
-  // Handle outside click & Escape key for profile popover
+  const showToast = (message, type = 'success') => {
+    setToast({ message, type });
+  };
+
+  // Ambil data kompetensi Dosen dari API MySQL setiap periode berubah
+  useEffect(() => {
+    let isCancelled = false;
+
+    fetchDosenCompetencyPeriod({
+      academicYear: selectedTahun,
+      semester: selectedSemester
+    })
+      .then((data) => {
+        if (isCancelled) return;
+        setDosenProfile(data.dosenProfile || null);
+        if (Array.isArray(data.prodis) && data.prodis.length > 0) {
+          setProdiList(data.prodis);
+        }
+        setCoursesByProdi(data.coursesByProdi || {});
+        setSkippedProdis(data.skippedProdis || {});
+        setWaliScores({
+          A: data.waliScores?.A ?? null,
+          B: data.waliScores?.B ?? null,
+          C: data.waliScores?.C ?? null,
+          D: data.waliScores?.D ?? null,
+          E: data.waliScores?.E ?? null,
+          F: data.waliScores?.F ?? null
+        });
+        setSubmittedAt(data.submittedAt || null);
+        setServerDeadlineInfo(data.deadlineInfo || null);
+      })
+      .catch((err) => {
+        if (isCancelled) return;
+        showToast(
+          err?.message || 'Gagal memuat data matriks kompetensi dosen.',
+          'error'
+        );
+      })
+      .finally(() => {
+        if (!isCancelled) {
+          setIsLoading(false);
+        }
+      });
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [selectedTahun, selectedSemester]);
+
+  // Click-outside & Escape handler
   useEffect(() => {
     const handleClickOutside = (e) => {
-      if (profileDropdownRef.current && !profileDropdownRef.current.contains(e.target)) {
+      if (
+        profileDropdownRef.current &&
+        !profileDropdownRef.current.contains(e.target)
+      ) {
         setIsProfileOpen(false);
+      }
+      if (
+        semesterDropdownRef.current &&
+        !semesterDropdownRef.current.contains(e.target)
+      ) {
+        setIsSemesterDropdownOpen(false);
+      }
+      if (
+        descPopoverRef.current &&
+        !descPopoverRef.current.contains(e.target)
+      ) {
+        setActiveCourseDesc(null);
       }
     };
 
     const handleKeyDown = (e) => {
       if (e.key === 'Escape') {
         setIsProfileOpen(false);
-        setOpenDropdown(null);
+        setIsSemesterDropdownOpen(false);
+        setActiveCourseDesc(null);
       }
     };
 
-    if (isProfileOpen) {
-      document.addEventListener('mousedown', handleClickOutside);
-      document.addEventListener('keydown', handleKeyDown);
-    }
-
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
     return () => {
       document.removeEventListener('mousedown', handleClickOutside);
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isProfileOpen]);
+  }, []);
 
-  const showToastMessage = (msg, type = 'success') => {
-    setToast({ message: msg, type });
-    setTimeout(() => {
-      setToast(null);
-    }, 3500);
+  const safeStepIndex = Math.min(currentStep, Math.max(0, prodiList.length - 1));
+  const activeProdi = prodiList[safeStepIndex] || '';
+  const isLastStep = safeStepIndex === prodiList.length - 1;
+  const isCurrentSkipped = Boolean(skippedProdis[activeProdi]);
+
+  const handleTahunChange = (nextTahun) => {
+    setIsLoading(true);
+    setSelectedTahun(nextTahun);
+    setServerDeadlineInfo(null);
+    setCurrentStep(0);
+    setSearchQuery('');
+    setSelectedSemesterFilter('all');
+    setActiveCourseDesc(null);
+  };
+
+  const handleSemesterChange = (nextSem) => {
+    setIsLoading(true);
+    setSelectedSemester(nextSem);
+    setServerDeadlineInfo(null);
+    setCurrentStep(0);
+    setSearchQuery('');
+    setSelectedSemesterFilter('all');
+    setActiveCourseDesc(null);
   };
 
   const handlePengajarScoreChange = (courseId, newScore) => {
-    setScoresByProdi((prev) => ({
+    if (isReadOnly) return;
+    setCoursesByProdi((prev) => {
+      const currentList = prev[activeProdi] || [];
+      const updatedList = currentList.map((c) =>
+        c.id === courseId
+          ? { ...c, score: newScore === '' ? null : newScore }
+          : c
+      );
+      return {
+        ...prev,
+        [activeProdi]: updatedList
+      };
+    });
+
+    if (newScore !== '' && skippedProdis[activeProdi]) {
+      setSkippedProdis((prev) => {
+        const next = { ...prev };
+        delete next[activeProdi];
+        return next;
+      });
+    }
+  };
+
+  const handleUnSkipCurrentProdi = () => {
+    if (isReadOnly) return;
+    setSkippedProdis((prev) => {
+      const next = { ...prev };
+      delete next[activeProdi];
+      return next;
+    });
+  };
+
+  const handleWaliScoreChange = (aspectLetter, level) => {
+    if (isReadOnly) return;
+    setWaliScores((prev) => ({
       ...prev,
-      [selectedProdi]: {
-        ...prev[selectedProdi],
-        [courseId]: newScore
-      }
+      [aspectLetter]: level
     }));
   };
 
-  const handleWaliScoreChange = (aspectId, level) => {
-    setAspectsWali((prev) =>
-      prev.map((a) => (a.id === aspectId ? { ...a, score: level } : a))
+  // Mata kuliah untuk prodi yang sedang dibuka di stepper (selaras dengan Laboran)
+  const periodCoursesForProdi = useMemo(() => {
+    if (!activeProdi) return [];
+    return (coursesByProdi[activeProdi] || []).filter((c) =>
+      isCourseInSemester(c, selectedSemester)
     );
-  };
+  }, [activeProdi, coursesByProdi, selectedSemester]);
 
-  // Kursus saat ini berdasarkan prodi & tahun/semester aktif
-  const currentProdiCourses = useMemo(() => {
-    if (!isActivePeriod) return [];
-    const baseCourses = COURSES_BY_PRODI[selectedProdi] || [];
-    const prodiScores = scoresByProdi[selectedProdi] || {};
-    return baseCourses.map((c) => ({
-      ...c,
-      score: prodiScores[c.id] !== undefined ? prodiScores[c.id] : c.score
-    }));
-  }, [isActivePeriod, selectedProdi, scoresByProdi]);
-
-  // Kursus terfilter dengan search query
   const filteredCourses = useMemo(() => {
-    if (!currentProdiCourses.length) return [];
-    if (!searchQuery.trim()) return currentProdiCourses;
     const q = searchQuery.toLowerCase().trim();
-    return currentProdiCourses.filter(
-      (c) =>
+    return periodCoursesForProdi.filter((c) => {
+      const matchesSearch =
+        !q ||
         c.name.toLowerCase().includes(q) ||
-        (c.code && c.code.toLowerCase().includes(q))
+        (c.code && c.code.toLowerCase().includes(q));
+      const matchesSemester =
+        selectedSemesterFilter === 'all' ||
+        String(c.semester) === String(selectedSemesterFilter);
+      return matchesSearch && matchesSemester;
+    });
+  }, [periodCoursesForProdi, searchQuery, selectedSemesterFilter]);
+
+  const semesterFilterOptions =
+    selectedSemester === 'Ganjil'
+      ? [
+          { value: 'all', label: 'Semua Semester' },
+          { value: '1', label: 'Semester 1' },
+          { value: '3', label: 'Semester 3' },
+          { value: '5', label: 'Semester 5' },
+          { value: '7', label: 'Semester 7' }
+        ]
+      : [
+          { value: 'all', label: 'Semua Semester' },
+          { value: '2', label: 'Semester 2' },
+          { value: '4', label: 'Semester 4' },
+          { value: '6', label: 'Semester 6' },
+          { value: '8', label: 'Semester 8' }
+        ];
+
+  // Status tiap prodi di stepper (identik dengan Laboran)
+  const getProdiStatus = (prodiName) => {
+    if (skippedProdis[prodiName]) return 'Dilewati';
+    const list = (coursesByProdi[prodiName] || []).filter((c) =>
+      isCourseInSemester(c, selectedSemester)
     );
-  }, [currentProdiCourses, searchQuery]);
+    if (list.length === 0) return 'Belum diisi';
+    const allFilled = list.every(
+      (c) => c.score !== null && c.score !== undefined && c.score !== ''
+    );
+    return allFilled ? 'Terisi' : 'Belum diisi';
+  };
 
-  // Aspek wali aktif
-  const activeAspectsWali = useMemo(() => {
-    if (!isActivePeriod) return [];
-    return aspectsWali;
-  }, [isActivePeriod, aspectsWali]);
+  const prodiStatuses = prodiList.map((p) => ({
+    name: p,
+    status: getProdiStatus(p)
+  }));
 
-  // Perhitungan total terisi
-  const filledPengajar = currentProdiCourses.filter((c) => c.score && c.score !== '-').length;
-  const filledWali = activeAspectsWali.filter((a) => a.score !== null && a.score !== '-').length;
-  const totalFilled = filledPengajar + filledWali;
-  const totalItems = currentProdiCourses.length + activeAspectsWali.length;
-  const allFilled = totalFilled === totalItems && totalItems > 0;
+  const skippedCount = prodiStatuses.filter(
+    (p) => p.status === 'Dilewati'
+  ).length;
+  const mandatoryProdisCount = prodiList.length - skippedCount;
+  const completedMandatoryCount = prodiStatuses.filter(
+    (p) => p.status === 'Terisi'
+  ).length;
+
+  const activeProdiFilledCount = periodCoursesForProdi.filter(
+    (c) => c.score !== null && c.score !== undefined && c.score !== ''
+  ).length;
+  const activeProdiStatus = getProdiStatus(activeProdi);
+
+  const filledWali = ADVISOR_ASPECT_ITEMS.filter((a) => {
+    const val = waliScores[a.letter];
+    return val !== null && val !== undefined && val !== '';
+  }).length;
+  const allWaliFilled = filledWali === ADVISOR_ASPECT_ITEMS.length;
+
+  const canSubmit =
+    !isReadOnly &&
+    !isSubmitting &&
+    mandatoryProdisCount > 0 &&
+    completedMandatoryCount === mandatoryProdisCount &&
+    allWaliFilled;
+
+  const handleGoPrev = () => {
+    if (safeStepIndex > 0) {
+      setCurrentStep(safeStepIndex - 1);
+      setSearchQuery('');
+      setSelectedSemesterFilter('all');
+      setActiveCourseDesc(null);
+    }
+  };
+
+  const handleGoNext = () => {
+    if (safeStepIndex < prodiList.length - 1) {
+      setCurrentStep(safeStepIndex + 1);
+      setSearchQuery('');
+      setSelectedSemesterFilter('all');
+      setActiveCourseDesc(null);
+    }
+  };
+
+  const handleSkipAndNext = () => {
+    if (isReadOnly) return;
+
+    setSkippedProdis((prev) => ({
+      ...prev,
+      [activeProdi]: true
+    }));
+
+    if (safeStepIndex < prodiList.length - 1) {
+      setCurrentStep(safeStepIndex + 1);
+      setSearchQuery('');
+      setSelectedSemesterFilter('all');
+      setActiveCourseDesc(null);
+    }
+    showToast(`Program studi ${activeProdi} ditandai Dilewati.`);
+  };
 
   const handleLogout = () => {
     if (logout) {
@@ -548,117 +492,149 @@ const BerandaDosen = () => {
     navigate('/login');
   };
 
-  const handleSaveDraft = () => {
-    showToastMessage('Draf matriks kompetensi berhasil disimpan.');
+  const handleSaveDraft = async () => {
+    if (isReadOnly || isSubmitting) return;
+    setIsSubmitting(true);
+    try {
+      await saveDraftDosenCompetencies({
+        academicYear: selectedTahun,
+        semester: selectedSemester,
+        coursesByProdi,
+        skippedProdis,
+        waliScores
+      });
+      showToast('Draf matriks kompetensi berhasil disimpan.');
+    } catch (err) {
+      showToast(err?.message || 'Gagal menyimpan draf.', 'error');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const executeFinalSubmit = async () => {
+    if (!isLastStep || !canSubmit) return;
+    setIsSubmitting(true);
+    try {
+      const res = await submitDosenCompetencies({
+        academicYear: selectedTahun,
+        semester: selectedSemester,
+        coursesByProdi,
+        skippedProdis,
+        waliScores
+      });
+      setSubmittedAt(res.submittedAt);
+      showToast('Penilaian kompetensi berhasil dikirim!');
+    } catch (err) {
+      showToast(
+        err?.message || 'Gagal mengirim formulir kompetensi.',
+        'error'
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleSubmit = () => {
-    if (!allFilled) {
+    if (!isLastStep || isReadOnly || isSubmitting) return;
+    if (!canSubmit) {
       setShowConfirmModal(true);
-    } else {
-      showToastMessage('Berhasil terkirim!');
+      return;
     }
+    executeFinalSubmit();
   };
 
   const confirmSubmit = () => {
     setShowConfirmModal(false);
-    showToastMessage('Berhasil terkirim!');
+    executeFinalSubmit();
   };
 
-  // Close open popovers when clicking background
-  const closeAllPopovers = () => {
-    setOpenDropdown(null);
-    setIsProfileOpen(false);
-    setActiveTooltipCourse(null);
-  };
-
-  const lecturerName = user?.name || 'Qeysha Nadine';
-  const lecturerNik = user?.nik || '213452';
-  const lecturerProdi = user?.prodi || 'Program Studi Teknik Informatika';
+  const lecturerName = dosenProfile?.name || user?.name || 'Dosen';
+  const lecturerNik =
+    dosenProfile?.nik ||
+    dosenProfile?.nip ||
+    user?.nik ||
+    user?.nip ||
+    '-';
+  const lecturerProdi =
+    dosenProfile?.prodi ||
+    user?.prodi ||
+    `Jurusan ${dosenProfile?.jurusan || fallbackJurusan}`;
   const lecturerInitials = getInitials(lecturerName);
 
   return (
-    <div className="min-h-screen bg-[#F0F4F9] text-ink font-sans flex flex-col" onClick={closeAllPopovers}>
-      {/* Toast Notification */}
-      {toast && (
-        <div className="fixed top-5 right-5 z-50 flex items-center gap-2.5 bg-white border border-[#CBD5E1] shadow-lg rounded-xl px-4 py-3 text-sm font-semibold text-[#0F1B33] animate-in fade-in slide-in-from-top-3">
-          <CheckCircle2 size={18} className="text-[#16A34A]" />
-          <span>{toast.message}</span>
-        </div>
-      )}
-
-      {/* Top Navbar */}
-      <header className="bg-[#0A2352] text-white py-3.5 px-4 sm:px-8 border-b border-[#071A3D] sticky top-0 z-30">
-        <div className="max-w-[1140px] mx-auto flex items-center justify-between">
+    <div className="min-h-screen bg-ice text-ink font-sans flex flex-col selection:bg-amber selection:text-amber-ink pt-[74px]">
+      {/* Fixed Top Navbar (lebar penuh sama dengan LaboranNavbar) */}
+      <header className="fixed top-0 left-0 right-0 z-50 w-full bg-navy text-white border-b border-white/10 h-[74px]">
+        <div className="w-full px-4 sm:px-8 h-full flex items-center justify-between">
           {/* Logo & Brand */}
-          <div className="flex items-center gap-3.5">
+          <div className="flex items-center gap-3">
             <img
               src={logo}
-              alt="Logo SIAP-PBM"
-              className="h-10 w-10 sm:h-11 sm:w-11 rounded-[10px] object-contain"
+              alt="SIAP-PBM Logo"
+              className="w-10 h-10 object-contain rounded-xl"
             />
             <div>
-              <h1 className="text-lg sm:text-[21px] font-bold leading-tight tracking-tight text-white">
+              <h1 className="text-[19px] font-bold tracking-tight text-white leading-tight">
                 SIAP–PBM
               </h1>
-              <p className="text-[12px] text-[#CBD5E1] leading-tight">
+              <p className="text-[12px] text-white/70 font-medium">
                 Politeknik Negeri Batam
               </p>
             </div>
           </div>
 
           {/* Profile Pill Button */}
-          <div className="relative" onClick={(e) => e.stopPropagation()}>
+          <div className="relative" ref={profileDropdownRef}>
             <button
               type="button"
-              onClick={() => setIsProfileOpen(!isProfileOpen)}
-              className="flex items-center gap-2.5 bg-[#4F6A94]/60 hover:bg-[#4F6A94]/85 text-white pl-1.5 pr-4 py-1 rounded-full border border-white/10 transition-all focus:outline-none focus:ring-2 focus:ring-white/30 cursor-pointer"
+              onClick={() => setIsProfileOpen((prev) => !prev)}
+              className="flex items-center gap-2.5 bg-white/10 hover:bg-white/15 active:scale-[0.97] border border-white/15 pl-1.5 pr-4 py-1.5 rounded-full transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-royal-blue focus:ring-offset-2 focus:ring-offset-navy cursor-pointer"
               title="Menu Profil"
               aria-expanded={isProfileOpen}
+              aria-haspopup="true"
             >
-              <div className="w-8 h-8 rounded-full bg-[#FFB020] text-[#0A2352] font-bold text-xs flex items-center justify-center shrink-0 shadow-inner">
+              <div className="w-7 h-7 rounded-full bg-amber text-amber-ink font-bold text-xs flex items-center justify-center">
                 {lecturerInitials}
               </div>
-              <span className="text-[13px] font-medium text-white tracking-wide">
+              <span className="text-[14px] font-semibold text-white">
                 Profil Saya
               </span>
             </button>
 
-            {/* Profile Popover Card (REVISI 3: Selaras dengan Admin) */}
             {isProfileOpen && (
               <div
-                ref={profileDropdownRef}
-                className="absolute right-0 mt-2.5 w-72 bg-white border border-line rounded-[14px] p-5 shadow-xl z-50 animate-fade-in text-ink"
+                className="absolute right-0 mt-2.5 w-72 bg-white border border-line rounded-[14px] p-5 shadow-xl z-50 animate-scale-up origin-top-right text-ink"
                 role="menu"
               >
-                {/* User Info Header */}
-                <div className="flex items-center gap-3 pb-3.5 border-b border-line">
+                <div className="flex items-start gap-3 pb-3 border-b border-line">
                   <div className="w-10 h-10 rounded-full bg-amber text-amber-ink font-extrabold text-sm flex items-center justify-center shrink-0">
                     {lecturerInitials}
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className="font-bold text-[15px] text-navy truncate leading-tight">
+                    <h3 className="text-[15px] font-bold text-navy truncate leading-tight">
                       {lecturerName}
+                    </h3>
+                    <p className="text-[12px] text-slate mt-0.5 font-medium">
+                      NIK: {lecturerNik}
                     </p>
-                    <p className="text-[12px] text-slate mt-0.5">NIK: {lecturerNik}</p>
-                    <span className="inline-block mt-1 px-2 py-0.5 bg-tint text-royal-blue font-semibold text-[11px] rounded">
+                    <span className="inline-block mt-1 px-2.5 py-0.5 bg-tint text-royal-blue font-bold text-[11px] rounded-md">
                       Dosen
                     </span>
                   </div>
                 </div>
 
-                {/* Unit Kerja */}
-                <div className="py-3 text-[13px] text-slate">
+                <div className="py-3 text-[13px]">
                   <p className="font-semibold text-ink">Unit Kerja</p>
-                  <p className="text-slate mt-0.5 leading-snug">{lecturerProdi}</p>
+                  <p className="text-slate mt-0.5 font-medium leading-snug">
+                    {lecturerProdi}
+                  </p>
                 </div>
 
-                {/* Logout Button (REVISI 3: Identik dengan Admin) */}
                 <div className="pt-3 border-t border-line">
                   <button
                     type="button"
                     onClick={handleLogout}
-                    className="w-full flex items-center justify-center gap-2 bg-[#FEE4E2] hover:bg-[#FECDCA] active:bg-[#FECDCA] text-danger font-semibold py-2.5 px-4 rounded-[10px] text-[14px] transition-colors focus:outline-none focus:ring-2 focus:ring-danger cursor-pointer"
+                    className="w-full flex items-center justify-center gap-2 bg-[#FEE4E2] hover:bg-[#FECDCA] active:scale-[0.98] text-danger font-semibold py-2.5 px-4 rounded-[10px] text-[13px] transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-danger cursor-pointer"
                     role="menuitem"
                   >
                     <LogOut size={16} strokeWidth={2.2} />
@@ -671,231 +647,102 @@ const BerandaDosen = () => {
         </div>
       </header>
 
-      {/* Main Content Area */}
-      <main className="flex-1 max-w-[1140px] w-full mx-auto px-4 sm:px-8 py-7 sm:py-9">
-        {/* Row 1: Welcome Greeting & 3 Dropdown Selectors */}
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5 mb-6">
-          {/* Greeting */}
-          <div>
-            <h2 className="text-2xl sm:text-[27px] font-extrabold text-[#0A2352] tracking-tight leading-tight">
-              Selamat datang, {lecturerName}
-            </h2>
-            <p className="text-xs sm:text-[14px] font-medium text-[#51607A] mt-1">
-              Dosen • {lecturerProdi} • NIK {lecturerNik}
-            </p>
-          </div>
-
-          {/* 3 Selectors: Tahun Ajaran, Semester, Prodi */}
-          <div className="flex flex-wrap sm:flex-nowrap items-center gap-3">
-            {/* 1. Tahun Ajaran */}
-            <div className="relative shrink-0" onClick={(e) => e.stopPropagation()}>
-              <button
-                type="button"
-                onClick={() => setOpenDropdown(openDropdown === 'tahun' ? null : 'tahun')}
-                className={`bg-white border rounded-[10px] px-3.5 py-1.5 flex items-center justify-between gap-3 min-w-[136px] text-[14px] font-semibold text-ink focus:outline-none focus:border-royal-blue focus:ring-[3px] focus:ring-focus-ring transition-shadow cursor-pointer ${
-                  openDropdown === 'tahun'
-                    ? 'border-royal-blue ring-[3px] ring-focus-ring'
-                    : 'border-line hover:border-slate/40'
-                }`}
-                aria-expanded={openDropdown === 'tahun'}
-                aria-haspopup="listbox"
-                aria-label="Filter berdasarkan tahun ajaran"
-              >
-                <div className="text-left">
-                  <span className="text-[11px] font-bold text-royal-blue block leading-tight text-left">
-                    Tahun Ajaran
-                  </span>
-                  <span className="text-[14px] font-semibold text-ink block leading-tight mt-0.5 text-left">
-                    {selectedTahun}
-                  </span>
-                </div>
-                {openDropdown === 'tahun' ? (
-                  <ChevronUp size={18} className="text-slate shrink-0 ml-2" />
-                ) : (
-                  <ChevronDown size={18} className="text-slate shrink-0 ml-2" />
-                )}
-              </button>
-
-              {openDropdown === 'tahun' && (
-                <div
-                  className="absolute left-0 mt-1.5 w-full min-w-[140px] bg-white border border-line rounded-[12px] p-1.5 shadow-lg z-40 animate-fade-in"
-                  role="listbox"
-                >
-                  {TAHUN_OPTIONS.map((th) => {
-                    const isSelected = selectedTahun === th;
-                    return (
-                      <button
-                        key={th}
-                        type="button"
-                        onClick={() => {
-                          setSelectedTahun(th);
-                          setOpenDropdown(null);
-                          setSearchQuery('');
-                        }}
-                        className={`w-full text-left px-3 py-2 text-[14px] rounded-[8px] transition-colors cursor-pointer ${
-                          isSelected
-                            ? 'bg-tint text-royal-blue font-bold'
-                            : 'text-ink hover:bg-slate/5 font-medium'
-                        }`}
-                        role="option"
-                        aria-selected={isSelected}
-                      >
-                        {th}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
+      {/* Main Content Area (selaras dengan LaboranLayout) */}
+      <main className="flex-1 min-w-0 px-4 sm:px-8 py-8">
+        <div className="max-w-[1140px] mx-auto animate-page-enter">
+          {/* Title & Period Dropdowns (Tahun Ajaran & Semester saja, 1 baris persis Laboran) */}
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 mb-5">
+            <div>
+              <h2 className="text-[26px] sm:text-[28px] font-bold text-navy leading-tight">
+                Matriks Kompetensi Saya
+              </h2>
+              <p className="text-[14px] sm:text-[15px] text-slate mt-1 font-normal">
+                Isi nilai 0–8 untuk tiap mata kuliah yang Anda ampu pada setiap program studi dan aspek dosen wali.
+              </p>
             </div>
 
-            {/* 2. Semester */}
-            <div className="relative shrink-0" onClick={(e) => e.stopPropagation()}>
-              <button
-                type="button"
-                onClick={() => setOpenDropdown(openDropdown === 'semester' ? null : 'semester')}
-                className={`bg-white border rounded-[10px] px-3.5 py-1.5 flex items-center justify-between gap-3 min-w-[124px] text-[14px] font-semibold text-ink focus:outline-none focus:border-royal-blue focus:ring-[3px] focus:ring-focus-ring transition-shadow cursor-pointer ${
-                  openDropdown === 'semester'
-                    ? 'border-royal-blue ring-[3px] ring-focus-ring'
-                    : 'border-line hover:border-slate/40'
-                }`}
-                aria-expanded={openDropdown === 'semester'}
-                aria-haspopup="listbox"
-                aria-label="Filter berdasarkan semester"
-              >
-                <div className="text-left">
-                  <span className="text-[11px] font-bold text-royal-blue block leading-tight text-left">
-                    Semester
-                  </span>
-                  <span className="text-[14px] font-semibold text-ink block leading-tight mt-0.5 text-left">
-                    {selectedSemester}
-                  </span>
-                </div>
-                {openDropdown === 'semester' ? (
-                  <ChevronUp size={18} className="text-slate shrink-0 ml-2" />
-                ) : (
-                  <ChevronDown size={18} className="text-slate shrink-0 ml-2" />
-                )}
-              </button>
-
-              {openDropdown === 'semester' && (
-                <div
-                  className="absolute left-0 mt-1.5 w-full min-w-[130px] bg-white border border-line rounded-[12px] p-1.5 shadow-lg z-40 animate-fade-in"
-                  role="listbox"
-                >
-                  {SEMESTER_OPTIONS.map((sem) => {
-                    const isSelected = selectedSemester === sem;
-                    return (
-                      <button
-                        key={sem}
-                        type="button"
-                        onClick={() => {
-                          setSelectedSemester(sem);
-                          setOpenDropdown(null);
-                          setSearchQuery('');
-                        }}
-                        className={`w-full text-left px-3 py-2 text-[14px] rounded-[8px] transition-colors cursor-pointer ${
-                          isSelected
-                            ? 'bg-tint text-royal-blue font-bold'
-                            : 'text-ink hover:bg-slate/5 font-medium'
-                        }`}
-                        role="option"
-                        aria-selected={isSelected}
-                      >
-                        {sem}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-
-            {/* 3. Prodi (REVISI 2) */}
-            <div className="relative shrink-0" onClick={(e) => e.stopPropagation()}>
-              <button
-                type="button"
-                onClick={() => setOpenDropdown(openDropdown === 'prodi' ? null : 'prodi')}
-                className={`bg-white border rounded-[10px] px-3.5 py-1.5 flex items-center justify-between gap-3 min-w-[170px] text-[14px] font-semibold text-ink focus:outline-none focus:border-royal-blue focus:ring-[3px] focus:ring-focus-ring transition-shadow cursor-pointer ${
-                  openDropdown === 'prodi'
-                    ? 'border-royal-blue ring-[3px] ring-focus-ring'
-                    : 'border-line hover:border-slate/40'
-                }`}
-                aria-expanded={openDropdown === 'prodi'}
-                aria-haspopup="listbox"
-                aria-label="Filter berdasarkan program studi"
-              >
-                <div className="text-left">
-                  <span className="text-[11px] font-bold text-royal-blue block leading-tight text-left">
-                    Prodi
-                  </span>
-                  <span className="text-[14px] font-semibold text-ink block leading-tight mt-0.5 text-left">
-                    {selectedProdi}
-                  </span>
-                </div>
-                {openDropdown === 'prodi' ? (
-                  <ChevronUp size={18} className="text-slate shrink-0 ml-2" />
-                ) : (
-                  <ChevronDown size={18} className="text-slate shrink-0 ml-2" />
-                )}
-              </button>
-
-              {openDropdown === 'prodi' && (
-                <div
-                  className="absolute right-0 sm:left-0 sm:right-auto mt-1.5 min-w-[260px] w-max max-w-[320px] bg-white border border-line rounded-[12px] p-1.5 shadow-lg z-40 animate-fade-in"
-                  role="listbox"
-                >
-                  {PRODI_OPTIONS.map((prd) => {
-                    const isSelected = selectedProdi === prd;
-                    return (
-                      <button
-                        key={prd}
-                        type="button"
-                        onClick={() => {
-                          setSelectedProdi(prd);
-                          setOpenDropdown(null);
-                          setSearchQuery('');
-                        }}
-                        className={`w-full text-left px-3 py-2 text-[14px] rounded-[8px] transition-colors cursor-pointer ${
-                          isSelected
-                            ? 'bg-tint text-royal-blue font-bold'
-                            : 'text-ink hover:bg-slate/5 font-medium'
-                        }`}
-                        role="option"
-                        aria-selected={isSelected}
-                      >
-                        {prd}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
+            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+              <PeriodDropdown
+                label="Tahun Ajaran"
+                options={ACADEMIC_YEARS}
+                value={selectedTahun}
+                onChange={handleTahunChange}
+                widthClass="w-[132px]"
+              />
+              <PeriodDropdown
+                label="Semester"
+                options={SEMESTERS}
+                value={selectedSemester}
+                onChange={handleSemesterChange}
+                widthClass="w-[116px]"
+              />
             </div>
           </div>
-        </div>
 
-        {/* Row 2: Main Competency Card */}
-        <div className="bg-white rounded-[20px] border border-[#D8E0EE] p-6 sm:p-8 shadow-[0_4px_24px_rgba(10,35,82,0.04)]">
-          {/* Card Top: Title & Description */}
-          <div className="mb-5">
-            <h3 className="text-2xl sm:text-[27px] font-bold text-[#0D2554] tracking-tight">
-              Matriks Kompetensi Saya
-            </h3>
-            <p className="text-xs sm:text-[14px] text-[#51607A] font-normal mt-1 leading-relaxed">
-              Satu form berisi dua bagian: nilai 0–8 untuk tiap mata kuliah dan level 1–5 untuk tiap aspek dosen wali. Keduanya dikirim bersama.
-            </p>
+          {/* Banner Batas Pengisian (persis LaboranCompetencyPage) */}
+          <div
+            className={`rounded-[12px] border px-4 py-3.5 mb-5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 ${
+              isReadOnly
+                ? 'bg-[#FEE4E2]/70 border-danger/30 text-danger'
+                : 'bg-tint/60 border-royal-blue/25 text-navy'
+            }`}
+          >
+            <div className="flex items-start sm:items-center gap-2.5">
+              {isReadOnly ? (
+                <Lock size={18} className="shrink-0 mt-0.5 sm:mt-0 text-danger" />
+              ) : (
+                <CalendarClock
+                  size={18}
+                  className="shrink-0 mt-0.5 sm:mt-0 text-royal-blue"
+                />
+              )}
+              <div className="text-[13px] sm:text-[14px]">
+                <span className="font-bold">
+                  Batas pengisian: {deadlineInfo.deadlineLabel}
+                </span>
+                {isReadOnly ? (
+                  <span className="block sm:inline sm:ml-2 font-medium text-danger/90">
+                    — Batas pengisian telah lewat. Formulir menjadi hanya baca.
+                  </span>
+                ) : (
+                  <span className="block sm:inline sm:ml-2 font-normal text-slate">
+                    — Anda dapat melewati program studi di luar bidang Anda.
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              {submittedAt && (
+                <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-success-bg text-success-text text-[12px] font-bold">
+                  <CheckCircle2 size={13} />
+                  Sudah dikirim
+                </span>
+              )}
+              <span
+                className={`inline-flex px-3 py-1 rounded-full text-[12px] font-bold ${
+                  isReadOnly
+                    ? 'bg-danger text-white'
+                    : 'bg-royal-blue/10 text-royal-blue'
+                }`}
+              >
+                {isReadOnly ? 'Hanya Baca' : 'Periode Aktif'}
+              </span>
+            </div>
           </div>
 
-          {/* Tabs Row */}
-          <div className="flex items-center gap-2.5 mb-4">
+          {/* Tabs Row (Dosen Pengajar & Dosen Wali) */}
+          <div className="flex items-center gap-2.5 mb-5">
             <button
               type="button"
               onClick={() => {
                 setActiveTab('pengajar');
                 setSearchQuery('');
               }}
-              className={`text-xs sm:text-[13px] font-bold py-2 px-5 rounded-[8px] transition-all cursor-pointer ${
+              className={`h-[40px] px-5 text-[13.5px] font-bold rounded-[9px] transition-all cursor-pointer ${
                 activeTab === 'pengajar'
-                  ? 'bg-[#0D2554] text-white shadow-xs'
-                  : 'bg-white border border-[#0D2554] text-[#0D2554] hover:bg-[#F3F6FB]'
+                  ? 'bg-navy text-white shadow-xs'
+                  : 'bg-white border border-line text-ink hover:bg-slate/5'
               }`}
             >
               Dosen Pengajar
@@ -906,10 +753,10 @@ const BerandaDosen = () => {
                 setActiveTab('wali');
                 setSearchQuery('');
               }}
-              className={`text-xs sm:text-[13px] font-bold py-2 px-5 rounded-[8px] transition-all cursor-pointer ${
+              className={`h-[40px] px-5 text-[13.5px] font-bold rounded-[9px] transition-all cursor-pointer ${
                 activeTab === 'wali'
-                  ? 'bg-[#0D2554] text-white shadow-xs'
-                  : 'bg-white border border-[#0D2554] text-[#0D2554] hover:bg-[#F3F6FB]'
+                  ? 'bg-navy text-white shadow-xs'
+                  : 'bg-white border border-line text-ink hover:bg-slate/5'
               }`}
             >
               Dosen Wali
@@ -919,317 +766,483 @@ const BerandaDosen = () => {
           {/* ======================= TAB 1: DOSEN PENGAJAR ======================= */}
           {activeTab === 'pengajar' && (
             <>
-              {/* REVISI 1: Jika bukan Ganjil 2026/2027, tampilkan EmptyState Belum ada data */}
-              {!isActivePeriod ? (
-                <EmptyState
-                  icon={BookOpen}
-                  title="Belum ada data"
-                  description={`Tidak ada data mata kuliah untuk semester ${selectedSemester} tahun ajaran ${selectedTahun}.`}
-                  action={
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedTahun('2026/2027');
-                        setSelectedSemester('Ganjil');
-                        setSearchQuery('');
-                      }}
-                      className="text-[13px] font-bold text-royal-blue hover:underline cursor-pointer"
-                    >
-                      Kembali ke Ganjil 2026/2027
-                    </button>
-                  }
-                />
-              ) : currentProdiCourses.length === 0 ? (
-                /* REVISI 2: Prodi tanpa mata kuliah menampilkan empty state Belum ada data */
-                <EmptyState
-                  icon={BookOpen}
-                  title="Belum ada data"
-                  description={`Belum ada mata kuliah yang terdaftar untuk program studi ${selectedProdi}.`}
-                />
-              ) : (
-                <>
-                  {/* Petunjuk Skala Penilaian Dropdown (Full-width) */}
-                  <div className="border border-[#BFDBFE] bg-white rounded-[10px] overflow-hidden mb-4 transition-all">
-                    <button
-                      type="button"
-                      onClick={() => setIsScaleOpen(!isScaleOpen)}
-                      className="w-full flex items-center justify-between px-4 py-2.5 text-left hover:bg-blue-50/20 transition cursor-pointer"
-                      aria-expanded={isScaleOpen}
-                    >
-                      <div className="flex items-center gap-2.5">
-                        <span className="bg-[#EFF6FF] border border-[#BFDBFE] text-[#2563EB] text-xs font-bold px-2 py-0.5 rounded-md">
-                          0 – 8
-                        </span>
-                        <span className="text-[13px] font-bold text-[#0F1B33]">
-                          Petunjuk Skala Penilaian
-                        </span>
-                      </div>
-                      {isScaleOpen ? (
-                        <ChevronUp size={18} className="text-[#0F1B33] shrink-0" />
-                      ) : (
-                        <ChevronDown size={18} className="text-[#0F1B33] shrink-0" />
-                      )}
-                    </button>
+              {/* Petunjuk Skala Penilaian (persis Laboran) */}
+              <CompetencyScaleGuide />
 
-                    {isScaleOpen && (
-                      <div className="px-4 pb-3.5 pt-1.5 border-t border-[#E2E8F0] space-y-2 text-xs sm:text-[13px] text-[#334155]">
-                        {pengajarScaleGuide.map((guide) => (
-                          <div key={guide.point} className="flex items-start gap-2.5">
-                            <span className="w-5 h-5 rounded-md border border-[#94A3B8] text-[11px] font-bold flex items-center justify-center shrink-0 text-[#334155]">
-                              {guide.point}
-                            </span>
-                            <span className="leading-tight pt-0.5">{guide.desc}</span>
-                          </div>
-                        ))}
-                      </div>
+              {/* Header Langkah Program Studi (persis Laboran) */}
+              <div className="bg-white border border-line rounded-[14px] p-4 sm:p-5 mb-4 shadow-2xs">
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2 mb-1.5">
+                      <span className="inline-flex items-center px-2.5 py-1 rounded-md bg-tint text-royal-blue text-[12px] font-bold">
+                        Program studi {safeStepIndex + 1} dari {prodiList.length}
+                      </span>
+                      <span
+                        className={`inline-flex px-3 py-0.5 rounded-full text-[12px] font-semibold ${getProdiStatusBadgeClass(
+                          activeProdiStatus
+                        )}`}
+                      >
+                        {activeProdiStatus}
+                      </span>
+                      <span className="text-[12px] text-slate font-medium">
+                        ({activeProdiFilledCount} dari {periodCoursesForProdi.length} mata kuliah terisi)
+                      </span>
+                    </div>
+                    <h3 className="text-[19px] sm:text-[21px] font-bold text-navy leading-snug">
+                      {activeProdi}
+                    </h3>
+                  </div>
+
+                  {/* Mini Step Progress Pills */}
+                  <div
+                    className="flex flex-wrap items-center gap-1.5"
+                    aria-label="Navigasi langkah program studi"
+                  >
+                    {prodiStatuses.map((item, idx) => {
+                      const isCurrent = idx === safeStepIndex;
+                      let pillColor =
+                        'bg-white border-line text-slate hover:bg-slate/5';
+                      if (isCurrent) {
+                        pillColor = 'bg-navy border-navy text-white shadow-xs';
+                      } else if (item.status === 'Terisi') {
+                        pillColor =
+                          'bg-success-bg border-success-text/20 text-success-text';
+                      } else if (item.status === 'Dilewati') {
+                        pillColor =
+                          'bg-[#FEF3C7] border-[#D97706]/25 text-[#B45309]';
+                      }
+
+                      return (
+                        <button
+                          key={item.name}
+                          type="button"
+                          onClick={() => {
+                            setCurrentStep(idx);
+                            setSearchQuery('');
+                            setSelectedSemesterFilter('all');
+                            setActiveCourseDesc(null);
+                          }}
+                          title={`${idx + 1}. ${item.name} (${item.status})`}
+                          className={`h-8 min-w-[32px] px-2 rounded-[8px] border text-[12px] font-bold transition-colors cursor-pointer ${pillColor}`}
+                        >
+                          {idx + 1}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {isCurrentSkipped && (
+                  <div className="mt-3 pt-3 border-t border-line/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[13px] text-[#B45309]">
+                    <span>
+                      Program studi ini ditandai <strong>Dilewati</strong> (di luar bidang). Mengisi nilai akan mengaktifkan kembali prodi ini.
+                    </span>
+                    {!isReadOnly && (
+                      <button
+                        type="button"
+                        onClick={handleUnSkipCurrentProdi}
+                        className="text-royal-blue font-semibold hover:underline self-start sm:self-auto cursor-pointer"
+                      >
+                        Batalkan status lewati
+                      </button>
                     )}
                   </div>
+                )}
+              </div>
 
-                  {/* Full-width Search Bar */}
-                  <div className="relative w-full mb-4">
-                    <input
-                      type="text"
-                      placeholder="Cari mata kuliah berdasarkan kode atau nama..."
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      className="w-full bg-white border border-[#CBD5E1] rounded-[9px] px-4 py-2.5 text-[14px] text-ink placeholder:text-[#94A3B8] focus:outline-none focus:border-[#1B4FD8] focus:ring-2 focus:ring-[#1B4FD8]/15 transition"
+              {/* Search & Semester Filter Row (persis Laboran) */}
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3.5 mb-4">
+                <div className="relative flex-1">
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Cari mata kuliah"
+                    className="w-full h-[44px] bg-white border border-line rounded-[10px] pl-4 pr-10 text-[13px] sm:text-[14px] text-ink placeholder:text-slate/60 focus:outline-none focus:border-royal-blue focus:ring-2 focus:ring-royal-blue/20 transition-all shadow-2xs"
+                  />
+                  <Search
+                    size={18}
+                    className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate/50 pointer-events-none"
+                  />
+                </div>
+
+                <div
+                  className="relative min-w-[190px]"
+                  ref={semesterDropdownRef}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setIsSemesterDropdownOpen((prev) => !prev)}
+                    className={`w-full h-[44px] bg-white border rounded-[10px] px-4 flex items-center justify-between text-[13px] sm:text-[14px] text-ink focus:outline-none focus:ring-2 transition-all cursor-pointer ${
+                      isSemesterDropdownOpen
+                        ? 'border-royal-blue ring-2 ring-royal-blue/20'
+                        : 'border-line hover:border-slate/40'
+                    }`}
+                    aria-haspopup="listbox"
+                    aria-expanded={isSemesterDropdownOpen}
+                  >
+                    <span className="font-semibold">
+                      {selectedSemesterFilter === 'all'
+                        ? 'Semua Semester'
+                        : `Semester ${selectedSemesterFilter}`}
+                    </span>
+                    <ChevronDown
+                      size={18}
+                      className={`text-slate transition-transform duration-200 ${
+                        isSemesterDropdownOpen ? 'rotate-180' : ''
+                      }`}
                     />
-                  </div>
+                  </button>
 
-                  {/* Table Container */}
-                  <div className="bg-[#F4F7FC] rounded-[13px] border border-[#E2E8F0]/70 overflow-hidden mb-6">
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-left border-collapse min-w-[650px]">
-                        <thead className="text-[#0F1B33]">
-                          <tr className="border-b border-[#E2E8F0]">
-                            <th className="py-3.5 px-4 sm:px-6 text-[14px] font-bold tracking-wide">
-                              Kode
-                            </th>
-                            <th className="py-3.5 px-4 sm:px-6 text-[14px] font-bold tracking-wide">
-                              Mata kuliah
-                            </th>
-                            <th className="py-3.5 px-4 sm:px-6 text-[14px] font-bold text-center tracking-wide">
-                              Semester
-                            </th>
-                            <th className="py-3.5 px-4 sm:px-6 text-[14px] font-bold text-center tracking-wide">
-                              SKS
-                            </th>
-                            <th className="py-3.5 px-4 sm:px-6 text-[14px] font-bold tracking-wide">
-                              NILAI (0–8)
-                            </th>
-                            <th className="py-3.5 px-4 sm:px-6 text-[14px] font-bold text-center tracking-wide">
-                              Status
-                            </th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {filteredCourses.length === 0 ? (
-                            <tr>
-                              <td colSpan={6} className="py-10 text-center">
-                                <div className="flex flex-col items-center justify-center gap-1.5 text-slate">
-                                  <p className="text-[14px] font-medium">
-                                    Tidak ada mata kuliah yang cocok dengan "{searchQuery}"
-                                  </p>
+                  {isSemesterDropdownOpen && (
+                    <div
+                      className="absolute right-0 mt-1.5 w-full bg-white border border-line rounded-[12px] p-1.5 shadow-xl z-30 animate-fade-in space-y-1"
+                      role="listbox"
+                    >
+                      {semesterFilterOptions.map((opt) => {
+                        const isSelected =
+                          selectedSemesterFilter === opt.value;
+                        return (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            onClick={() => {
+                              setSelectedSemesterFilter(opt.value);
+                              setIsSemesterDropdownOpen(false);
+                            }}
+                            className={`w-full text-left px-3.5 py-2.5 rounded-[8px] text-[13px] transition-colors cursor-pointer ${
+                              isSelected
+                                ? 'bg-tint text-royal-blue font-semibold border border-royal-blue/50'
+                                : 'text-ink font-normal hover:bg-slate/5'
+                            }`}
+                            role="option"
+                            aria-selected={isSelected}
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Table Card (persis LaboranCompetencyPage) */}
+              <div className="w-full bg-white rounded-[14px] border border-line overflow-hidden shadow-2xs mb-6">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse min-w-[780px]">
+                    <thead>
+                      <tr className="border-b border-line bg-white text-slate">
+                        <th
+                          scope="col"
+                          className="py-3.5 px-6 text-[13px] font-bold whitespace-nowrap"
+                        >
+                          Kode
+                        </th>
+                        <th
+                          scope="col"
+                          className="py-3.5 px-6 text-[13px] font-bold whitespace-nowrap"
+                        >
+                          Mata kuliah
+                        </th>
+                        <th
+                          scope="col"
+                          className="py-3.5 px-6 text-[13px] font-bold text-center whitespace-nowrap"
+                        >
+                          Semester
+                        </th>
+                        <th
+                          scope="col"
+                          className="py-3.5 px-6 text-[13px] font-bold text-center whitespace-nowrap"
+                        >
+                          SKS
+                        </th>
+                        <th
+                          scope="col"
+                          className="py-3.5 px-6 text-[13px] font-bold whitespace-nowrap min-w-[280px]"
+                        >
+                          NILAI (0–8)
+                        </th>
+                        <th
+                          scope="col"
+                          className="py-3.5 px-6 text-[13px] font-bold text-center whitespace-nowrap"
+                        >
+                          Status
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-line/70">
+                      {isLoading ? (
+                        <tr>
+                          <td
+                            colSpan={6}
+                            className="py-12 text-center text-slate text-[14px]"
+                          >
+                            Memuat data mata kuliah...
+                          </td>
+                        </tr>
+                      ) : filteredCourses.length === 0 ? (
+                        <tr>
+                          <td colSpan={6} className="py-12 text-center text-slate">
+                            <p className="text-[14px] font-medium text-slate">
+                              {periodCoursesForProdi.length === 0
+                                ? `Belum ada data mata kuliah untuk program studi ${activeProdi} pada semester ${selectedSemester}.`
+                                : `Tidak ada data mata kuliah yang cocok dengan filter atau pencarian pada semester ${selectedSemester}.`}
+                            </p>
+                          </td>
+                        </tr>
+                      ) : (
+                        filteredCourses.map((c, index) => {
+                          const isFilled =
+                            c.score !== null &&
+                            c.score !== undefined &&
+                            c.score !== '';
+                          const hasPrevious =
+                            c.previousScore !== null &&
+                            c.previousScore !== undefined &&
+                            c.previousScore !== '';
+                          const isSameAsPrevious =
+                            hasPrevious &&
+                            String(c.score) === String(c.previousScore);
+                          const isModifiedFromPrevious =
+                            hasPrevious &&
+                            String(c.score ?? '') !== String(c.previousScore);
+
+                          const isDescOpen = activeCourseDesc?.id === c.id;
+                          const isNearBottom =
+                            index >= Math.max(0, filteredCourses.length - 2);
+
+                          let rowStatus = 'Belum diisi';
+                          if (isCurrentSkipped) {
+                            rowStatus = 'Dilewati';
+                          } else if (isFilled) {
+                            rowStatus = 'Terisi';
+                          }
+
+                          return (
+                            <tr
+                              key={c.id || c.code}
+                              className="hover:bg-slate/5 transition-colors duration-150"
+                            >
+                              {/* Kode */}
+                              <td className="py-4 px-6 text-[14px] font-semibold text-ink whitespace-nowrap">
+                                {c.code}
+                              </td>
+
+                              {/* Mata kuliah + popover deskripsi klik-buka */}
+                              <td className="py-4 px-6 text-[14px] text-ink font-semibold whitespace-nowrap">
+                                <div className="relative inline-flex items-center gap-2">
+                                  <span>{c.name}</span>
                                   <button
                                     type="button"
-                                    onClick={() => setSearchQuery('')}
-                                    className="text-[13px] font-bold text-royal-blue hover:underline cursor-pointer"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setActiveCourseDesc(isDescOpen ? null : c);
+                                    }}
+                                    className={`w-5 h-5 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+                                      isDescOpen
+                                        ? 'bg-royal-blue text-white'
+                                        : 'text-royal-blue hover:bg-tint'
+                                    }`}
+                                    title={`Lihat deskripsi ${c.name} (hanya baca)`}
+                                    aria-label={`Deskripsi ${c.name}`}
                                   >
-                                    Hapus pencarian
+                                    <Info size={15} />
                                   </button>
+
+                                  {isDescOpen && (
+                                    <div
+                                      ref={descPopoverRef}
+                                      onClick={(e) => e.stopPropagation()}
+                                      className={`absolute left-0 z-40 w-[285px] sm:w-[305px] max-w-[calc(100vw-60px)] bg-white border border-line rounded-[12px] p-3.5 shadow-xl animate-fade-in text-left whitespace-normal ${
+                                        isNearBottom
+                                          ? 'bottom-full mb-2'
+                                          : 'top-full mt-2'
+                                      }`}
+                                    >
+                                      <h4 className="text-[13px] font-bold text-navy leading-snug">
+                                        {c.name} ({c.code})
+                                      </h4>
+                                      <p className="text-[12px] text-slate mt-1.5 leading-relaxed font-normal break-words">
+                                        {c.description ||
+                                          'Deskripsi mata kuliah belum tersedia.'}
+                                      </p>
+                                      <p className="text-[11px] text-slate/70 mt-2 pt-1.5 border-t border-line/60 font-medium">
+                                        Dikelola oleh KPS di data kurikulum (hanya baca).
+                                      </p>
+                                    </div>
+                                  )}
                                 </div>
                               </td>
-                            </tr>
-                          ) : (
-                            filteredCourses.map((item) => {
-                              const isFilled = item.score && item.score !== '-';
-                              return (
-                                <tr
-                                  key={item.id}
-                                  className="border-b border-[#E2E8F0] last:border-b-0 hover:bg-white/50 transition-colors"
-                                >
-                                  {/* Kode */}
-                                  <td className="py-3.5 px-4 sm:px-6 text-[13px] sm:text-[14px] font-medium text-[#0F1B33]">
-                                    {item.code}
-                                  </td>
 
-                                  {/* Mata kuliah */}
-                                  <td className="py-3.5 px-4 sm:px-6 text-[13px] sm:text-[14px] font-medium text-[#0F1B33]">
-                                    <div className="flex items-center gap-1.5">
-                                      <span>{item.name}</span>
-                                      <div className="relative inline-flex items-center" onClick={(e) => e.stopPropagation()}>
-                                        <button
-                                          type="button"
-                                          onClick={(e) => {
-                                            e.stopPropagation();
-                                            setActiveTooltipCourse(activeTooltipCourse?.id === item.id ? null : item);
-                                          }}
-                                          onMouseEnter={() => setActiveTooltipCourse(item)}
-                                          onMouseLeave={() => setActiveTooltipCourse(null)}
-                                          className="text-[#3B82F6] hover:text-[#1D4ED8] p-0.5 rounded-full hover:bg-blue-50 transition cursor-pointer"
-                                          title="Lihat deskripsi"
-                                          aria-label={`Info ${item.name}`}
+                              {/* Semester */}
+                              <td className="py-4 px-6 text-[14px] text-slate text-center font-medium">
+                                {c.semester}
+                              </td>
+
+                              {/* SKS */}
+                              <td className="py-4 px-6 text-[14px] text-slate text-center font-medium">
+                                {c.sks}
+                              </td>
+
+                              {/* NILAI (0-8) */}
+                              <td className="py-4 px-6">
+                                <div className="space-y-1.5 max-w-[280px]">
+                                  <div className="relative">
+                                    <select
+                                      value={c.score ?? ''}
+                                      disabled={isReadOnly}
+                                      onChange={(e) =>
+                                        handlePengajarScoreChange(
+                                          c.id,
+                                          e.target.value
+                                        )
+                                      }
+                                      className={`w-full h-[38px] border border-line rounded-[8px] pl-3 pr-8 text-[13px] appearance-none transition-colors shadow-2xs focus:outline-none focus:border-royal-blue focus:ring-1 focus:ring-royal-blue ${
+                                        isReadOnly
+                                          ? 'bg-disabled-bg text-slate cursor-not-allowed'
+                                          : isFilled
+                                            ? 'bg-white text-ink font-semibold cursor-pointer hover:border-slate/40'
+                                            : 'bg-white text-slate font-normal cursor-pointer hover:border-slate/40'
+                                      }`}
+                                    >
+                                      <option value="">Pilih nilai</option>
+                                      {SCORE_OPTIONS.map((opt) => (
+                                        <option
+                                          key={opt.value}
+                                          value={opt.value}
                                         >
-                                          <Info size={16} />
-                                        </button>
+                                          {opt.label}
+                                        </option>
+                                      ))}
+                                    </select>
+                                    <ChevronDown
+                                      size={16}
+                                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate pointer-events-none"
+                                    />
+                                  </div>
 
-                                        {activeTooltipCourse?.id === item.id && (
-                                          <div
-                                            className="absolute left-6 top-full sm:top-auto sm:left-7 z-50 w-72 sm:w-80 bg-white border border-[#CBD5E1] rounded-xl p-3.5 shadow-xl text-left pointer-events-none animate-in fade-in zoom-in-95"
-                                            role="tooltip"
-                                          >
-                                            <div className="font-bold text-sm text-[#0F1B33]">
-                                              {item.name} <span className="font-medium text-[#64748B]">({item.code})</span>
-                                            </div>
-                                            <p className="text-xs text-[#475569] mt-1 leading-relaxed">
-                                              {item.description}
-                                            </p>
-                                          </div>
-                                        )}
-                                      </div>
-                                    </div>
-                                  </td>
-
-                                  {/* Semester */}
-                                  <td className="py-3.5 px-4 sm:px-6 text-center text-[13px] sm:text-[14px] font-medium text-[#0F1B33]">
-                                    {item.semester}
-                                  </td>
-
-                                  {/* SKS */}
-                                  <td className="py-3.5 px-4 sm:px-6 text-center text-[13px] sm:text-[14px] font-medium text-[#0F1B33]">
-                                    {item.sks}
-                                  </td>
-
-                                  {/* NILAI (0-8) */}
-                                  <td className="py-3.5 px-4 sm:px-6">
-                                    <div className="relative w-full max-w-[280px]">
-                                      <select
-                                        value={item.score}
-                                        onChange={(e) => handlePengajarScoreChange(item.id, e.target.value)}
-                                        className="w-full appearance-none bg-white border border-[#CBD5E1] text-[#0F1B33] text-[13px] font-medium rounded-[8px] py-1.5 pl-3 pr-8 cursor-pointer shadow-2xs hover:border-[#1B4FD8] focus:outline-none focus:border-[#1B4FD8] focus:ring-1 focus:ring-[#1B4FD8] transition text-left"
-                                      >
-                                        {pengajarScaleOptions.map((opt) => (
-                                          <option key={opt.value} value={opt.value}>
-                                            {opt.label}
-                                          </option>
-                                        ))}
-                                      </select>
-                                      <ChevronDown
-                                        size={15}
-                                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none"
-                                      />
-                                    </div>
-                                  </td>
-
-                                  {/* Status Badge */}
-                                  <td className="py-3.5 px-4 sm:px-6 text-center">
-                                    {isFilled ? (
-                                      <span className="inline-block px-3 py-0.5 bg-[#DCFCE7] text-[#15803D] text-[11px] font-semibold rounded-full min-w-[76px]">
-                                        Terisi
+                                  {isSameAsPrevious && (
+                                    <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-tint text-royal-blue text-[11px] font-semibold">
+                                      Dari semester lalu
+                                    </span>
+                                  )}
+                                  {isModifiedFromPrevious && (
+                                    <div className="flex items-center gap-2">
+                                      <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-[#FEF3C7] text-[#B45309] text-[11px] font-semibold">
+                                        Diubah
                                       </span>
-                                    ) : (
-                                      <span className="inline-block px-3 py-0.5 bg-[#FEE2E2] text-[#DC2626] text-[11px] font-semibold rounded-full min-w-[76px]">
-                                        Belum Terisi
+                                      <span className="text-[11px] text-slate">
+                                        Sebelumnya: {c.previousScore}
                                       </span>
-                                    )}
-                                  </td>
-                                </tr>
-                              );
-                            })
-                          )}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
-                </>
-              )}
+                                    </div>
+                                  )}
+                                </div>
+                              </td>
+
+                              {/* Status Badge */}
+                              <td className="py-4 px-6 text-center whitespace-nowrap">
+                                <span
+                                  className={`inline-flex px-3.5 py-1 text-[12px] font-semibold rounded-full min-w-[96px] justify-center ${getProdiStatusBadgeClass(
+                                    rowStatus
+                                  )}`}
+                                >
+                                  {rowStatus}
+                                </span>
+                              </td>
+                            </tr>
+                          );
+                        })
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
             </>
           )}
 
           {/* ======================= TAB 2: DOSEN WALI ======================= */}
           {activeTab === 'wali' && (
             <div className="mb-6">
-              {/* REVISI 1: Jika bukan Ganjil 2026/2027, tampilkan EmptyState Belum ada data */}
-              {!isActivePeriod ? (
-                <EmptyState
-                  icon={ClipboardList}
-                  title="Belum ada data"
-                  description={`Tidak ada data penilaian dosen wali untuk semester ${selectedSemester} tahun ajaran ${selectedTahun}.`}
-                  action={
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedTahun('2026/2027');
-                        setSelectedSemester('Ganjil');
-                      }}
-                      className="text-[13px] font-bold text-royal-blue hover:underline cursor-pointer"
-                    >
-                      Kembali ke Ganjil 2026/2027
-                    </button>
-                  }
-                />
+              {isLoading ? (
+                <div className="bg-white border border-line rounded-[14px] p-12 text-center text-slate text-[14px] shadow-2xs">
+                  Memuat data aspek dosen wali...
+                </div>
               ) : (
                 <>
-                  {/* Sub-instruction Header */}
-                  <p className="text-xs sm:text-[13px] text-[#51607A] font-medium mb-4">
+                  <p className="text-[13px] text-slate font-medium mb-4">
                     Pilih satu level yang paling menggambarkan kemampuanmu sebagai dosen wali untuk tiap aspek (1 = terendah, 5 = tertinggi).
                   </p>
 
-                  {/* Aspect Cards List */}
                   <div className="space-y-4">
-                    {activeAspectsWali.map((aspect) => {
-                      const isFilled = aspect.score !== null && aspect.score !== '-';
+                    {ADVISOR_ASPECT_ITEMS.map((aspect) => {
+                      const currentVal = waliScores[aspect.letter];
+                      const isFilled =
+                        currentVal !== null &&
+                        currentVal !== undefined &&
+                        currentVal !== '';
+                      const badgeStatus = isFilled ? 'Terisi' : 'Belum diisi';
+
                       return (
                         <div
                           key={aspect.id}
-                          className="border border-[#CBD5E1]/80 rounded-[12px] p-4 sm:p-5 bg-white transition-all shadow-[0_1px_3px_rgba(0,0,0,0.02)]"
+                          className="border border-line rounded-[14px] p-4 sm:p-5 bg-white shadow-2xs"
                         >
-                          {/* Card Header: Letter + Title + Status Badge */}
-                          <div className="flex items-center justify-between pb-3.5 mb-3 border-b border-gray-100">
+                          <div className="flex items-center justify-between pb-3.5 mb-3 border-b border-line/60">
                             <div className="flex items-center gap-3">
-                              <span className="w-6 h-6 rounded-[6px] bg-[#EFF6FF] border border-[#BFDBFE] text-[#2563EB] font-bold text-xs flex items-center justify-center shrink-0">
+                              <span className="w-7 h-7 rounded-[8px] bg-tint border border-royal-blue/25 text-royal-blue font-bold text-xs flex items-center justify-center shrink-0">
                                 {aspect.letter}
                               </span>
-                              <h4 className="font-bold text-[14px] sm:text-[15px] text-[#0F1B33]">
+                              <h4 className="font-bold text-[14px] sm:text-[15px] text-navy">
                                 {aspect.title}
                               </h4>
                             </div>
-                            {isFilled ? (
-                              <span className="inline-block px-3 py-0.5 bg-[#DCFCE7] text-[#15803D] text-[11px] font-semibold rounded-full">
-                                Terisi
-                              </span>
-                            ) : (
-                              <span className="inline-block px-3 py-0.5 bg-[#FEE2E2] text-[#DC2626] text-[11px] font-semibold rounded-full">
-                                Belum Terisi
-                              </span>
-                            )}
+                            <span
+                              className={`inline-flex px-3.5 py-1 text-[12px] font-semibold rounded-full min-w-[96px] justify-center ${getProdiStatusBadgeClass(
+                                badgeStatus
+                              )}`}
+                            >
+                              {badgeStatus}
+                            </span>
                           </div>
 
-                          {/* Radio Options List */}
                           <div className="space-y-2.5 pl-0.5">
                             {aspect.options.map((opt) => {
-                              const isSelected = String(aspect.score) === String(opt.level);
+                              const isSelected =
+                                String(currentVal ?? '') === String(opt.level);
                               return (
                                 <label
                                   key={opt.level}
-                                  className="flex items-center gap-3 cursor-pointer group select-none text-[13px] sm:text-[14px] text-[#1E293B]"
+                                  className={`flex items-center gap-3 select-none text-[13px] sm:text-[14px] text-ink ${
+                                    isReadOnly
+                                      ? 'cursor-not-allowed opacity-75'
+                                      : 'cursor-pointer group'
+                                  }`}
                                 >
                                   <div
                                     className={`w-[18px] h-[18px] rounded-full border flex items-center justify-center transition-colors shrink-0 ${
                                       isSelected
-                                        ? 'border-[#0D2554] bg-[#0D2554]'
-                                        : 'border-[#94A3B8] bg-white group-hover:border-[#0D2554]'
+                                        ? 'border-royal-blue bg-royal-blue'
+                                        : 'border-slate/50 bg-white group-hover:border-royal-blue'
                                     }`}
                                   >
-                                    {isSelected && <div className="w-2 h-2 rounded-full bg-white" />}
+                                    {isSelected && (
+                                      <div className="w-2 h-2 rounded-full bg-white" />
+                                    )}
                                   </div>
                                   <span className="leading-snug">{opt.text}</span>
                                   <input
                                     type="radio"
                                     name={`aspect-${aspect.id}`}
                                     value={opt.level}
+                                    disabled={isReadOnly}
                                     checked={isSelected}
-                                    onChange={() => handleWaliScoreChange(aspect.id, opt.level)}
+                                    onChange={() =>
+                                      handleWaliScoreChange(
+                                        aspect.letter,
+                                        opt.level
+                                      )
+                                    }
                                     className="sr-only"
                                   />
                                 </label>
@@ -1245,69 +1258,119 @@ const BerandaDosen = () => {
             </div>
           )}
 
-          {/* Bottom Actions Row */}
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-4 mt-6">
-            {/* Status Summary Helper Text */}
-            <p className="text-xs sm:text-[13px] text-[#51607A] font-medium order-2 sm:order-1">
-              {!isActivePeriod
-                ? `Tidak ada data penilaian untuk periode ${selectedSemester} ${selectedTahun}.`
-                : `${totalFilled} dari ${totalItems} isian terisi. Kirim aktif setelah bagian A dan B terisi semua.`}
-            </p>
+          {/* Footer Progres per Prodi & Step Navigation + Draft/Kirim (satu baris tombol sejajar Laboran) */}
+          <div className="bg-white border border-line rounded-[14px] p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 shadow-2xs">
+            <div className="min-w-0 flex-1">
+              <p className="text-[14px] font-bold text-ink leading-snug">
+                {completedMandatoryCount} dari {mandatoryProdisCount} prodi wajib terisi{' '}
+                <span className="text-slate font-medium text-[13px]">
+                  ({prodiList.length} total prodi
+                  {skippedCount > 0 ? `, ${skippedCount} dilewati` : ''} • Wali:{' '}
+                  {filledWali}/{ADVISOR_ASPECT_ITEMS.length})
+                </span>
+              </p>
+              <p className="text-[12px] text-slate mt-0.5 font-normal leading-snug">
+                {isReadOnly
+                  ? 'Batas pengisian telah lewat. Formulir dalam mode hanya baca.'
+                  : 'Kirim aktif di langkah terakhir setelah semua prodi wajib dan aspek dosen wali terisi.'}
+              </p>
+            </div>
 
-            {/* Action Buttons */}
-            <div className="flex items-center gap-3.5 order-1 sm:order-2 w-full sm:w-auto justify-end">
+            <div className="flex flex-wrap lg:flex-nowrap items-center justify-start lg:justify-end gap-2.5 shrink-0">
               <button
                 type="button"
                 onClick={handleSaveDraft}
-                disabled={!isActivePeriod || totalItems === 0}
-                className={`font-bold text-xs sm:text-[13px] px-6 py-2.5 rounded-[9px] shadow-2xs transition-all ${
-                  !isActivePeriod || totalItems === 0
-                    ? 'bg-gray-100 text-gray-400 border border-gray-200 cursor-not-allowed'
-                    : 'bg-white hover:bg-[#2563EB] hover:text-white border border-[#2563EB] text-[#2563EB] cursor-pointer'
+                disabled={isReadOnly || isSubmitting}
+                className={`h-[42px] px-4 border rounded-[10px] font-bold text-[13px] sm:text-[14px] whitespace-nowrap shrink-0 transition-all focus:outline-none focus:ring-2 ${
+                  !isReadOnly && !isSubmitting
+                    ? 'border-royal-blue text-royal-blue bg-white hover:bg-tint active:scale-[0.98] cursor-pointer focus:ring-royal-blue'
+                    : 'border-line text-slate/40 bg-disabled-bg cursor-not-allowed opacity-70'
                 }`}
               >
                 Simpan draf
               </button>
+
               <button
                 type="button"
-                onClick={handleSubmit}
-                disabled={!allFilled || !isActivePeriod}
-                className={`font-bold text-xs sm:text-[13px] px-8 py-2.5 rounded-[9px] shadow-2xs transition-all border ${
-                  allFilled && isActivePeriod
-                    ? 'bg-[#0D2554] hover:bg-white hover:text-[#1B4FD8] hover:border-[#1B4FD8] hover:shadow text-white border-transparent cursor-pointer'
-                    : 'bg-[#DDE2EA] text-[#94A3B8] border-transparent cursor-not-allowed'
+                onClick={handleGoPrev}
+                disabled={safeStepIndex === 0}
+                className={`h-[42px] px-4 border rounded-[10px] font-semibold text-[13px] sm:text-[14px] whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 transition-all focus:outline-none focus:ring-2 focus:ring-royal-blue ${
+                  safeStepIndex === 0
+                    ? 'border-line text-slate/40 bg-disabled-bg cursor-not-allowed'
+                    : 'border-line bg-white text-ink hover:bg-slate/5 cursor-pointer'
                 }`}
               >
-                Kirim
+                <ChevronLeft size={16} className="shrink-0" />
+                <span>Kembali</span>
               </button>
+
+              {!isReadOnly && (
+                <button
+                  type="button"
+                  onClick={handleSkipAndNext}
+                  disabled={isSubmitting}
+                  className="h-[42px] px-4 border border-[#D97706]/35 bg-[#FEF3C7]/60 hover:bg-[#FEF3C7] text-[#B45309] font-semibold text-[13px] sm:text-[14px] whitespace-nowrap shrink-0 rounded-[10px] inline-flex items-center gap-1.5 transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-amber"
+                >
+                  <SkipForward size={15} className="shrink-0" />
+                  <span>Lanjut tanpa mengisi</span>
+                </button>
+              )}
+
+              {!isLastStep ? (
+                <button
+                  type="button"
+                  onClick={handleGoNext}
+                  className="h-[42px] px-5 bg-royal-blue hover:bg-[#153eb5] text-white font-bold text-[13px] sm:text-[14px] whitespace-nowrap shrink-0 rounded-[10px] inline-flex items-center gap-1.5 transition-all active:scale-[0.98] cursor-pointer shadow-xs focus:outline-none focus:ring-2 focus:ring-royal-blue"
+                >
+                  <span>Lanjut</span>
+                  <ChevronRight size={16} className="shrink-0" />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleSubmit}
+                  disabled={!canSubmit}
+                  className={`h-[42px] px-6 rounded-[10px] font-bold text-[13px] sm:text-[14px] whitespace-nowrap shrink-0 transition-all focus:outline-none focus:ring-2 ${
+                    canSubmit
+                      ? 'bg-royal-blue hover:bg-[#153eb5] text-white active:scale-[0.98] cursor-pointer shadow-xs focus:ring-royal-blue'
+                      : 'bg-[#D1D5DB] text-[#6B7280] cursor-not-allowed opacity-80'
+                  }`}
+                >
+                  Kirim
+                </button>
+              )}
             </div>
           </div>
         </div>
       </main>
 
-      {/* Confirmation Modal for Unfinished Submissions */}
+      {/* Modal Konfirmasi Pengiriman */}
       {showConfirmModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-gray-100 animate-in fade-in zoom-in-95">
+          <div className="bg-white rounded-[16px] max-w-md w-full p-6 shadow-2xl border border-line animate-scale-up">
             <div className="flex items-center gap-3 text-amber-600 mb-3">
               <AlertCircle size={24} />
-              <h4 className="text-lg font-bold text-[#0A2352]">Konfirmasi Pengiriman</h4>
+              <h4 className="text-lg font-bold text-navy">
+                Konfirmasi Pengiriman
+              </h4>
             </div>
-            <p className="text-sm text-gray-600 mb-5 leading-relaxed">
-              Masih terdapat isian dengan status <span className="font-semibold text-red-600">Belum Terisi</span> ({totalItems - totalFilled} isian belum diisi). Apakah Anda yakin ingin mengirim penilaian sekarang?
+            <p className="text-sm text-slate mb-5 leading-relaxed">
+              Masih terdapat isian yang belum lengkap ({completedMandatoryCount} dari{' '}
+              {mandatoryProdisCount} prodi wajib terisi, Dosen Wali: {filledWali}/
+              {ADVISOR_ASPECT_ITEMS.length}). Apakah Anda yakin ingin mengirim penilaian sekarang?
             </p>
             <div className="flex items-center justify-end gap-3">
               <button
                 type="button"
                 onClick={() => setShowConfirmModal(false)}
-                className="px-4 py-2 border border-gray-300 rounded-lg text-xs font-bold text-gray-700 hover:bg-gray-50 cursor-pointer"
+                className="h-[38px] px-4 border border-line rounded-[9px] text-[13px] font-semibold text-ink hover:bg-slate/5 cursor-pointer"
               >
                 Kembali Lengkapi
               </button>
               <button
                 type="button"
                 onClick={confirmSubmit}
-                className="px-5 py-2 bg-[#0D2554] hover:bg-[#071A3D] rounded-lg text-xs font-bold text-white shadow-xs cursor-pointer"
+                className="h-[38px] px-5 bg-royal-blue hover:bg-[#153eb5] rounded-[9px] text-[13px] font-bold text-white shadow-xs cursor-pointer"
               >
                 Tetap Kirim
               </button>
@@ -1315,6 +1378,13 @@ const BerandaDosen = () => {
           </div>
         </div>
       )}
+
+      {/* Toast Notification (sama dengan LaboranCompetencyPage) */}
+      <Toast
+        message={toast.message}
+        type={toast.type}
+        onClose={() => setToast({ message: '', type: 'success' })}
+      />
     </div>
   );
 };

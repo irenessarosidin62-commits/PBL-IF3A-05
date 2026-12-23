@@ -26,6 +26,8 @@ const CREATE_USERS_TABLE_SQL = `
 const INITIAL_USERS = [
   { role: 'Admin', nip: 'admin123', nik: null, username: 'admin', name: 'Admin', email: 'admin@polibatam.ac.id', jurusan: null, prodi: null, unit: null, status: 'Aktif', hasCompetencyRecord: 0 },
   { role: 'Tata Usaha', nip: 'tu123', nik: '123456', username: 'irenessa.r', name: 'Irenessa Rosidin', email: 'irenessa.r@polibatam.ac.id', jurusan: 'Teknik Informatika', prodi: null, unit: 'Jurusan Teknik Informatika', status: 'Aktif', hasCompetencyRecord: 0 },
+  { role: 'Tata Usaha', nip: '123457', nik: '123457', username: 'rina.s', name: 'Rina Sari', email: 'rina.s@polibatam.ac.id', jurusan: 'Teknik Informatika', prodi: null, unit: 'Jurusan Teknik Informatika', status: 'Aktif', hasCompetencyRecord: 0 },
+  { role: 'Tata Usaha', nip: '123458', nik: '123458', username: 'bagus.p', name: 'Bagus Pratama', email: 'bagus.p@polibatam.ac.id', jurusan: 'Teknik Informatika', prodi: null, unit: 'Jurusan Teknik Informatika', status: 'Nonaktif', hasCompetencyRecord: 0 },
   { role: 'KPS', nip: 'kps123', nik: '112093', username: 'yeni.r', name: 'Yeni Rokhayati', email: 'yeni.r@polibatam.ac.id', jurusan: 'Teknik Informatika', prodi: null, unit: null, status: 'Aktif', hasCompetencyRecord: 0 },
   { role: 'Laboran', nip: 'laboran123', nik: '221320', username: 'nizan.s', name: 'Muhammad Sahrul Nizan', email: 'sahrul.n@polibatam.ac.id', jurusan: 'Teknik Informatika', prodi: null, unit: 'Laboran Teknik Informatika', status: 'Aktif', hasCompetencyRecord: 0 },
   { role: 'Sekjur', nip: 'sekjur123', nik: null, username: 'qeysha.n', name: 'Qeysha Nadine', email: 'qeysha.n@polibatam.ac.id', jurusan: 'Teknik Informatika', prodi: null, unit: null, status: 'Aktif', hasCompetencyRecord: 0 },

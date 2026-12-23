@@ -711,6 +711,7 @@ export const exportDistribusiBebanToExcel = (
   { selectedProdi, selectedTahun }
 ) => {
   const headers = [
+    'No',
     'Semester',
     'Kode Mata Kuliah',
     'Nama Mata Kuliah',
@@ -736,7 +737,7 @@ export const exportDistribusiBebanToExcel = (
     'Kelas Batamindo - Praktikum'
   ];
 
-  const rows = courses.map((c) => {
+  const rows = courses.map((c, idx) => {
     const { hasTeori, hasPraktik } = getCourseSlotConfig(c);
     const totalJam = getCourseTotalJam(c);
     const classCells = [];
@@ -748,6 +749,7 @@ export const exportDistribusiBebanToExcel = (
     });
 
     return [
+      idx + 1,
       c.semester,
       c.code,
       c.name,
@@ -765,6 +767,7 @@ export const exportDistribusiBebanToExcel = (
 
   const wsMain = XLSX.utils.aoa_to_sheet([headers, ...rows]);
   wsMain['!cols'] = [
+    { wch: 6 },
     { wch: 10 },
     { wch: 16 },
     { wch: 34 },
@@ -780,6 +783,7 @@ export const exportDistribusiBebanToExcel = (
   ];
 
   const recapHeaders = [
+    'No',
     'Kode',
     'Nama Dosen',
     'Jumlah MK',
@@ -789,7 +793,8 @@ export const exportDistribusiBebanToExcel = (
     'SKS Praktikum',
     'Total SKS'
   ];
-  const recapRows = lecturerRecap.map((l) => [
+  const recapRows = lecturerRecap.map((l, idx) => [
+    idx + 1,
     l.code,
     l.name,
     l.courseCount,
@@ -801,6 +806,7 @@ export const exportDistribusiBebanToExcel = (
   ]);
   const wsRecap = XLSX.utils.aoa_to_sheet([recapHeaders, ...recapRows]);
   wsRecap['!cols'] = [
+    { wch: 6 },
     { wch: 10 },
     { wch: 36 },
     { wch: 12 },
@@ -818,4 +824,514 @@ export const exportDistribusiBebanToExcel = (
   const safeProdi = String(selectedProdi || 'Semua_Prodi').replace(/\s+/g, '_');
   const safeTahun = String(selectedTahun || '2026-2027').replace('/', '-');
   XLSX.writeFile(wb, `Distribusi_Beban_Pengajar_${safeProdi}_${safeTahun}.xlsx`);
+};
+
+export const downloadDistribusiImportTemplate = (courses = []) => {
+  const headers = [
+    'Semester',
+    'Kode Mata Kuliah',
+    'Nama Mata Kuliah',
+    'Dosen Koordinator',
+    'Kelas A - Teori',
+    'Kelas A - Praktikum',
+    'Kelas B - Teori',
+    'Kelas B - Praktikum',
+    'Kelas C - Teori',
+    'Kelas C - Praktikum',
+    'Kelas D - Teori',
+    'Kelas D - Praktikum',
+    'Kelas E - Teori',
+    'Kelas E - Praktikum',
+    'Kelas Batamindo - Teori',
+    'Kelas Batamindo - Praktikum'
+  ];
+
+  const sampleCourses =
+    courses.length > 0
+      ? courses.slice(0, 3)
+      : INITIAL_DISTRIBUSI_COURSES.slice(0, 3);
+
+  const sampleRows = sampleCourses.map((c) => {
+    const { hasTeori, hasPraktik } = getCourseSlotConfig(c);
+    const cells = [];
+    CLASS_KEYS.forEach((cls) => {
+      const slot = c.classes?.[cls] || {};
+      cells.push(hasTeori ? slot.teori || '' : 'Tidak ada');
+      cells.push(hasPraktik ? slot.praktik || '' : 'Tidak ada');
+    });
+    return [
+      c.semester,
+      c.code,
+      c.name,
+      c.koord || '',
+      ...cells
+    ];
+  });
+
+  const ws = XLSX.utils.aoa_to_sheet([headers, ...sampleRows]);
+  ws['!cols'] = [
+    { wch: 10 },
+    { wch: 18 },
+    { wch: 34 },
+    { wch: 18 },
+    ...Array(12).fill({ wch: 20 })
+  ];
+
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Templat Distribusi');
+  XLSX.writeFile(wb, 'Templat_Import_Distribusi_Beban_Pengajar.xlsx');
+};
+
+const EMPTY_CELL_MARKERS = new Set([
+  '',
+  '-',
+  'tidak ada',
+  'belum ditetapkan',
+  'kosong',
+  'null'
+]);
+
+const resolveLecturerCodeInput = (rawValue) => {
+  if (rawValue === undefined || rawValue === null) {
+    return { empty: true, code: null };
+  }
+  const trimmed = String(rawValue).trim();
+  if (EMPTY_CELL_MARKERS.has(trimmed.toLowerCase())) {
+    return { empty: true, code: null };
+  }
+  if (/[\s]*[,;/|&][\s]*/.test(trimmed)) {
+    return {
+      empty: false,
+      error: `Hanya diperbolehkan 1 dosen per slot (ditemukan "${trimmed}").`
+    };
+  }
+
+  const upper = trimmed.toUpperCase();
+  const byCode = LECTURER_DIRECTORY.find((l) => l.code === upper);
+  if (byCode) return { empty: false, code: byCode.code };
+
+  const byName = LECTURER_DIRECTORY.find(
+    (l) => l.name.toLowerCase() === trimmed.toLowerCase()
+  );
+  if (byName) return { empty: false, code: byName.code };
+
+  return {
+    empty: false,
+    error: `Kode atau nama dosen "${trimmed}" tidak terdaftar di direktori.`
+  };
+};
+
+const parseSlotColumnHeader = (headerText = '') => {
+  const clean = String(headerText)
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, ' ');
+  const match = clean.match(
+    /^kelas\s+([a-e]|batamindo)\s*[-–:]\s*(teori|praktikum|praktik)$/i
+  );
+  if (!match) return null;
+  const rawClass = match[1].toLowerCase();
+  const classKey =
+    rawClass === 'batamindo' ? 'Batamindo' : rawClass.toUpperCase();
+  const slotType = match[2].toLowerCase() === 'teori' ? 'teori' : 'praktik';
+  return { classKey, slotType };
+};
+
+export const parseDistribusiExcelFile = (file, existingCourses = []) =>
+  new Promise((resolve) => {
+    if (!file) {
+      resolve({
+        success: false,
+        errors: [{ row: 1, reason: 'File Excel belum dipilih.' }]
+      });
+      return;
+    }
+
+    const lowerName = file.name.toLowerCase();
+    if (!lowerName.endsWith('.xlsx') && !lowerName.endsWith('.xls')) {
+      resolve({
+        success: false,
+        errors: [
+          {
+            row: 1,
+            reason: 'Format file tidak didukung. Gunakan file .xlsx atau .xls.'
+          }
+        ]
+      });
+      return;
+    }
+
+    const reader = new FileReader();
+
+    reader.onload = (event) => {
+      try {
+        const data = new Uint8Array(event.target.result);
+        const workbook = XLSX.read(data, { type: 'array' });
+
+        if (!workbook.SheetNames || workbook.SheetNames.length === 0) {
+          resolve({
+            success: false,
+            errors: [{ row: 1, reason: 'File Excel tidak memiliki sheet.' }]
+          });
+          return;
+        }
+
+        const ws = workbook.Sheets[workbook.SheetNames[0]];
+        const rows = XLSX.utils.sheet_to_json(ws, { header: 1 });
+
+        if (!rows || rows.length < 2) {
+          resolve({
+            success: false,
+            errors: [
+              {
+                row: 1,
+                reason: 'File Excel kosong atau tidak memiliki baris data.'
+              }
+            ]
+          });
+          return;
+        }
+
+        const headers = rows[0].map((h) =>
+          h !== undefined && h !== null ? String(h).trim() : ''
+        );
+        const lowerHeaders = headers.map((h) => h.toLowerCase());
+
+        const codeIdx = lowerHeaders.findIndex(
+          (h) => h === 'kode mata kuliah' || h === 'kode mk' || h === 'kode'
+        );
+        const semesterIdx = lowerHeaders.findIndex((h) => h === 'semester');
+        const koordIdx = lowerHeaders.findIndex(
+          (h) => h === 'dosen koordinator' || h === 'koordinator' || h === 'koord'
+        );
+
+        const slotColumns = [];
+        headers.forEach((h, idx) => {
+          const parsed = parseSlotColumnHeader(h);
+          if (parsed) {
+            slotColumns.push({ idx, ...parsed });
+          }
+        });
+
+        if (codeIdx === -1) {
+          resolve({
+            success: false,
+            errors: [
+              {
+                row: 1,
+                reason:
+                  'Kolom wajib "Kode Mata Kuliah" tidak ditemukan. Unduh templat untuk format resmi.'
+              }
+            ]
+          });
+          return;
+        }
+
+        if (slotColumns.length === 0 && koordIdx === -1) {
+          resolve({
+            success: false,
+            errors: [
+              {
+                row: 1,
+                reason:
+                  'Minimal satu kolom penugasan (misal "Dosen Koordinator" atau "Kelas A - Teori") harus ada.'
+              }
+            ]
+          });
+          return;
+        }
+
+        const courseByCode = new Map(
+          existingCourses.map((c) => [String(c.code).trim().toUpperCase(), c])
+        );
+
+        const errors = [];
+        const duplicateRows = [];
+        const validItems = [];
+        const seenCodes = new Set();
+
+        for (let i = 1; i < rows.length; i++) {
+          const row = rows[i];
+          if (
+            !row ||
+            row.length === 0 ||
+            row.every(
+              (cell) =>
+                cell === undefined ||
+                cell === null ||
+                String(cell).trim() === ''
+            )
+          ) {
+            continue;
+          }
+
+          const rowNum = i + 1;
+          const rawCode =
+            row[codeIdx] !== undefined && row[codeIdx] !== null
+              ? String(row[codeIdx]).trim().toUpperCase()
+              : '';
+
+          if (!rawCode) {
+            errors.push({
+              row: rowNum,
+              reason: 'Kode Mata Kuliah wajib diisi.'
+            });
+            continue;
+          }
+
+          if (seenCodes.has(rawCode)) {
+            duplicateRows.push({
+              row: rowNum,
+              code: rawCode,
+              reason: 'Kode mata kuliah duplikat di dalam file Excel.'
+            });
+            continue;
+          }
+          seenCodes.add(rawCode);
+
+          const matchedCourse = courseByCode.get(rawCode);
+          if (!matchedCourse) {
+            errors.push({
+              row: rowNum,
+              reason: `Kode Mata Kuliah "${rawCode}" tidak ditemukan di data distribusi.`
+            });
+            continue;
+          }
+
+          if (
+            semesterIdx !== -1 &&
+            row[semesterIdx] !== undefined &&
+            row[semesterIdx] !== null &&
+            String(row[semesterIdx]).trim() !== ''
+          ) {
+            const fileSem = Number(String(row[semesterIdx]).trim());
+            if (fileSem !== Number(matchedCourse.semester)) {
+              errors.push({
+                row: rowNum,
+                reason: `Semester "${row[semesterIdx]}" tidak sesuai dengan ${matchedCourse.code} (Semester ${matchedCourse.semester}).`
+              });
+              continue;
+            }
+          }
+
+          let rowFailed = false;
+          const itemChanges = {
+            courseId: matchedCourse.id,
+            code: matchedCourse.code,
+            name: matchedCourse.name,
+            semester: matchedCourse.semester,
+            prodi: matchedCourse.prodi,
+            koordinatorNew: null,
+            koordinatorConflict: null,
+            newSlots: [],
+            conflictSlots: [],
+            unchangedCount: 0
+          };
+
+          // Validate Koordinator
+          if (koordIdx !== -1) {
+            const kRes = resolveLecturerCodeInput(row[koordIdx]);
+            if (kRes.error) {
+              errors.push({
+                row: rowNum,
+                reason: `Dosen Koordinator: ${kRes.error}`
+              });
+              rowFailed = true;
+            } else if (!kRes.empty) {
+              if (!matchedCourse.koord) {
+                itemChanges.koordinatorNew = kRes.code;
+              } else if (matchedCourse.koord !== kRes.code) {
+                itemChanges.koordinatorConflict = {
+                  existing: matchedCourse.koord,
+                  incoming: kRes.code
+                };
+              } else {
+                itemChanges.unchangedCount += 1;
+              }
+            }
+          }
+
+          // Validate each class slot column
+          for (const col of slotColumns) {
+            const sRes = resolveLecturerCodeInput(row[col.idx]);
+            if (sRes.error) {
+              errors.push({
+                row: rowNum,
+                reason: `${getClassDisplayLabel(col.classKey)} (${
+                  col.slotType === 'teori' ? 'Teori' : 'Praktikum'
+                }): ${sRes.error}`
+              });
+              rowFailed = true;
+              break;
+            }
+
+            if (sRes.empty) continue;
+
+            const slotValidation = validateSlotAssignment({
+              course: matchedCourse,
+              classKey: col.classKey,
+              slotType: col.slotType,
+              lecturerCode: sRes.code
+            });
+
+            if (!slotValidation.valid) {
+              errors.push({
+                row: rowNum,
+                reason: slotValidation.error
+              });
+              rowFailed = true;
+              break;
+            }
+
+            const existingLecturer =
+              matchedCourse.classes?.[col.classKey]?.[col.slotType] || null;
+            if (!existingLecturer) {
+              itemChanges.newSlots.push({
+                classKey: col.classKey,
+                slotType: col.slotType,
+                lecturerCode: slotValidation.lecturerCode
+              });
+            } else if (existingLecturer !== slotValidation.lecturerCode) {
+              itemChanges.conflictSlots.push({
+                classKey: col.classKey,
+                slotType: col.slotType,
+                existing: existingLecturer,
+                incoming: slotValidation.lecturerCode
+              });
+            } else {
+              itemChanges.unchangedCount += 1;
+            }
+          }
+
+          if (!rowFailed) {
+            validItems.push(itemChanges);
+          }
+        }
+
+        if (errors.length > 0) {
+          resolve({ success: false, errors });
+          return;
+        }
+
+        if (validItems.length === 0 && duplicateRows.length === 0) {
+          resolve({
+            success: false,
+            errors: [
+              { row: 2, reason: 'Tidak ada baris data yang dapat diproses.' }
+            ]
+          });
+          return;
+        }
+
+        const totalNewAssignments = validItems.reduce(
+          (sum, it) =>
+            sum + it.newSlots.length + (it.koordinatorNew ? 1 : 0),
+          0
+        );
+        const totalConflicts = validItems.reduce(
+          (sum, it) =>
+            sum + it.conflictSlots.length + (it.koordinatorConflict ? 1 : 0),
+          0
+        );
+        const totalUnchanged = validItems.reduce(
+          (sum, it) => sum + it.unchangedCount,
+          0
+        );
+
+        resolve({
+          success: true,
+          validItems,
+          duplicateRows,
+          summary: {
+            courseCount: validItems.length,
+            totalNewAssignments,
+            totalConflicts,
+            totalUnchanged
+          }
+        });
+      } catch {
+        resolve({
+          success: false,
+          errors: [
+            {
+              row: 1,
+              reason:
+                'Gagal membaca file Excel. Pastikan format .xlsx/.xls valid.'
+            }
+          ]
+        });
+      }
+    };
+
+    reader.onerror = () => {
+      resolve({
+        success: false,
+        errors: [
+          { row: 1, reason: 'Terjadi kesalahan saat membaca file Excel.' }
+        ]
+      });
+    };
+
+    reader.readAsArrayBuffer(file);
+  });
+
+export const applyDistribusiImport = (
+  courses = [],
+  validItems = [],
+  { allowOverwrite = false } = {}
+) => {
+  const itemById = new Map(validItems.map((it) => [it.courseId, it]));
+  let appliedSlots = 0;
+  let skippedConflicts = 0;
+
+  const updatedCourses = courses.map((course) => {
+    const item = itemById.get(course.id);
+    if (!item) return course;
+
+    let nextKoord = course.koord;
+    if (item.koordinatorNew) {
+      nextKoord = item.koordinatorNew;
+      appliedSlots += 1;
+    } else if (item.koordinatorConflict) {
+      if (allowOverwrite) {
+        nextKoord = item.koordinatorConflict.incoming;
+        appliedSlots += 1;
+      } else {
+        skippedConflicts += 1;
+      }
+    }
+
+    const nextClasses = { ...course.classes };
+    item.newSlots.forEach((slot) => {
+      nextClasses[slot.classKey] = {
+        ...(nextClasses[slot.classKey] || { teori: null, praktik: null }),
+        [slot.slotType]: slot.lecturerCode
+      };
+      appliedSlots += 1;
+    });
+
+    item.conflictSlots.forEach((slot) => {
+      if (allowOverwrite) {
+        nextClasses[slot.classKey] = {
+          ...(nextClasses[slot.classKey] || { teori: null, praktik: null }),
+          [slot.slotType]: slot.incoming
+        };
+        appliedSlots += 1;
+      } else {
+        skippedConflicts += 1;
+      }
+    });
+
+    return {
+      ...course,
+      koord: nextKoord,
+      classes: sanitizeCourseClasses({ ...course, classes: nextClasses })
+    };
+  });
+
+  return {
+    updatedCourses,
+    appliedSlots,
+    skippedConflicts
+  };
 };

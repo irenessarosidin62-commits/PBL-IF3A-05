@@ -228,3 +228,18 @@ CREATE TABLE IF NOT EXISTS status_prodi_laboran (
   UNIQUE KEY uniq_laboran_prodi_status (user_id, academic_year, semester, prodi),
   FOREIGN KEY (user_id) REFERENCES pengguna(id) ON DELETE CASCADE
 );
+
+CREATE TABLE IF NOT EXISTS status_prodi_dosen (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  user_id INT NOT NULL,
+  jurusan VARCHAR(100) NOT NULL DEFAULT 'Teknik Informatika',
+  academic_year VARCHAR(20) NOT NULL,
+  semester ENUM('Ganjil', 'Genap') NOT NULL,
+  prodi VARCHAR(120) NOT NULL,
+  is_skipped TINYINT(1) NOT NULL DEFAULT 0,
+  is_submitted TINYINT(1) NOT NULL DEFAULT 0,
+  submitted_at DATETIME NULL,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uniq_dosen_prodi_status (user_id, academic_year, semester, prodi),
+  FOREIGN KEY (user_id) REFERENCES pengguna(id) ON DELETE CASCADE
+);

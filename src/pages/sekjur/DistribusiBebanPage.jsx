@@ -1,10 +1,11 @@
 import React, { useState, useMemo } from 'react';
-import { Download, Plus, Check, Pencil } from 'lucide-react';
+import { Download, Upload, Plus, Check, Pencil, Lightbulb } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import SekjurNavbar from '../../components/sekjur/SekjurNavbar';
 import SekjurSidebar from '../../components/sekjur/SekjurSidebar';
 import SekjurFilterBar from '../../components/sekjur/SekjurFilterBar';
 import AssignDosenKelasDialog from '../../components/sekjur/AssignDosenKelasDialog';
+import DistribusiImportDialog from '../../components/sekjur/DistribusiImportDialog';
 import Toast from '../../components/common/Toast';
 import {
   CLASS_KEYS,
@@ -20,7 +21,8 @@ import {
   isClassFilled,
   hasAnyAssignedInClass,
   calculateLecturerLoadRecap,
-  exportDistribusiBebanToExcel
+  exportDistribusiBebanToExcel,
+  applyDistribusiImport
 } from '../../components/sekjur/distribusiBebanUtils';
 import { isSameProdi } from '../../components/sekjur/pemetaanDosenWaliUtils';
 import {
@@ -119,12 +121,14 @@ const DistribusiBebanPage = () => {
   const [currentStep, setCurrentStep] = useState(initialSaved.currentStep);
   const [courses, setCourses] = useState(initialSaved.courses);
 
-  // Table Filters
+  // Table Filters & Tabs
+  const [activeTab, setActiveTab] = useState('classes'); // 'classes' | 'recap'
   const [searchQuery, setSearchQuery] = useState('');
   const [semesterFilter, setSemesterFilter] = useState('Semua');
 
   // Edit Dialog State: { mode: 'slot' | 'koordinator', courseId, classKey?, slotType? }
   const [editingTarget, setEditingTarget] = useState(null);
+  const [isImportOpen, setIsImportOpen] = useState(false);
 
   // Toast State
   const [toast, setToast] = useState({ message: '', type: 'success' });
@@ -208,11 +212,35 @@ const DistribusiBebanPage = () => {
     };
   }, [currentCourses]);
 
-  // Live SKS per-slot Rekapitulasi Beban per Dosen
-  const lecturerLoadRecap = useMemo(
-    () => calculateLecturerLoadRecap(currentCourses),
-    [currentCourses]
-  );
+  // Live SKS per-slot Rekapitulasi Beban per Dosen (mengikuti filter semester & pencarian)
+  const semesterFilteredCourses = useMemo(() => {
+    if (semesterFilter === 'Semua') return currentCourses;
+    return currentCourses.filter(
+      (course) => String(course.semester) === String(semesterFilter)
+    );
+  }, [currentCourses, semesterFilter]);
+
+  const lecturerLoadRecap = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) {
+      return calculateLecturerLoadRecap(semesterFilteredCourses);
+    }
+
+    const matchingCourses = semesterFilteredCourses.filter(
+      (c) =>
+        c.name.toLowerCase().includes(q) || c.code.toLowerCase().includes(q)
+    );
+
+    if (matchingCourses.length > 0) {
+      return calculateLecturerLoadRecap(matchingCourses);
+    }
+
+    return calculateLecturerLoadRecap(semesterFilteredCourses).filter(
+      (item) =>
+        item.code.toLowerCase().includes(q) ||
+        item.name.toLowerCase().includes(q)
+    );
+  }, [semesterFilteredCourses, searchQuery]);
 
   const maxLoadSks = useMemo(() => {
     if (lecturerLoadRecap.length === 0) return 16;
@@ -409,6 +437,39 @@ const DistribusiBebanPage = () => {
     }
   };
 
+  const handleConfirmImport = (validItems, { allowOverwrite = false } = {}) => {
+    if (!isPeriodActive) {
+      showToast('Periode ini hanya bersifat arsip (baca saja).', 'error');
+      return;
+    }
+
+    const { updatedCourses, appliedSlots, skippedConflicts } =
+      applyDistribusiImport(courses, validItems, { allowOverwrite });
+
+    setCourses(updatedCourses);
+    saveDistribusiState(updatedCourses, currentStep);
+    setIsImportOpen(false);
+
+    if (appliedSlots === 0 && skippedConflicts > 0) {
+      showToast(
+        `Tidak ada slot yang diubah (${skippedConflicts} penugasan konflik dilewati karena tidak ditimpa).`,
+        'error'
+      );
+      return;
+    }
+
+    if (skippedConflicts > 0) {
+      showToast(
+        `Impor berhasil: ${appliedSlots} slot penugasan diperbarui, ${skippedConflicts} konflik dilewati.`
+      );
+      return;
+    }
+
+    showToast(
+      `Impor berhasil: ${appliedSlots} slot penugasan distribusi beban diperbarui.`
+    );
+  };
+
   return (
     <div className="min-h-screen bg-[#F3F6FB] flex flex-col font-sans text-[#0F1B33]">
       {/* Toast Notification */}
@@ -457,70 +518,51 @@ const DistribusiBebanPage = () => {
               />
             </div>
 
-            {/* 4-Step Horizontal Stepper + Draft / Submit Actions */}
+            {/* 4-Step Horizontal Stepper */}
             <section className="bg-white rounded-[14px] border border-[#D8E0EE] px-5 py-4 shadow-[0_2px_10px_rgba(10,35,82,0.03)]">
-              <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
-                <ol className="flex flex-wrap sm:flex-nowrap items-center gap-3 sm:gap-2 flex-1 min-w-0">
-                  {WORKFLOW_STEPS.map((step, index) => {
-                    const isCompleted = step.id < currentStep;
-                    const isActive = step.id === currentStep;
+              <ol className="flex flex-wrap md:flex-nowrap items-center gap-3 sm:gap-2 w-full">
+                {WORKFLOW_STEPS.map((step, index) => {
+                  const isCompleted = step.id < currentStep;
+                  const isActive = step.id === currentStep;
 
-                    return (
-                      <React.Fragment key={step.id}>
-                        <li className="flex items-center gap-2.5 min-w-0">
-                          <span
-                            className={`w-7 h-7 rounded-full flex items-center justify-center text-[12px] font-bold shrink-0 transition-colors ${
-                              isActive
-                                ? 'bg-[#FFB020] text-[#0A2352] shadow-2xs'
-                                : isCompleted
-                                  ? 'bg-[#0A2352] text-white'
-                                  : 'bg-[#EEF2F7] text-[#51607A]'
+                  return (
+                    <React.Fragment key={step.id}>
+                      <li className="flex items-center gap-2.5 min-w-0">
+                        <span
+                          className={`w-7 h-7 rounded-full flex items-center justify-center text-[12px] font-bold shrink-0 transition-colors ${
+                            isActive
+                              ? 'bg-[#FFB020] text-[#0A2352] shadow-2xs'
+                              : isCompleted
+                                ? 'bg-[#0A2352] text-white'
+                                : 'bg-[#EEF2F7] text-[#51607A]'
+                          }`}
+                        >
+                          {isCompleted ? <Check size={14} strokeWidth={2.5} /> : step.id}
+                        </span>
+                        <div className="min-w-0">
+                          <p
+                            className={`text-[12.5px] font-bold leading-tight ${
+                              isActive || isCompleted ? 'text-[#0F1B33]' : 'text-[#51607A]'
                             }`}
                           >
-                            {isCompleted ? <Check size={14} strokeWidth={2.5} /> : step.id}
-                          </span>
-                          <div className="min-w-0">
-                            <p
-                              className={`text-[12.5px] font-bold leading-tight ${
-                                isActive || isCompleted ? 'text-[#0F1B33]' : 'text-[#51607A]'
-                              }`}
-                            >
-                              {step.title}
-                            </p>
-                            <p className="text-[11px] text-[#51607A] leading-tight mt-0.5">
-                              {step.desc}
-                            </p>
-                          </div>
-                        </li>
+                            {step.title}
+                          </p>
+                          <p className="text-[11px] text-[#51607A] leading-tight mt-0.5">
+                            {step.desc}
+                          </p>
+                        </div>
+                      </li>
 
-                        {index < WORKFLOW_STEPS.length - 1 && (
-                          <div
-                            className="hidden sm:block flex-1 h-[1px] bg-[#E2E8F0] min-w-[16px]"
-                            aria-hidden="true"
-                          />
-                        )}
-                      </React.Fragment>
-                    );
-                  })}
-                </ol>
-
-                <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-                  <button
-                    type="button"
-                    onClick={handleSaveDraf}
-                    className="h-[38px] px-4 bg-white border border-[#D8E0EE] hover:border-[#0A2352]/40 hover:bg-slate-50 text-[#0F1B33] font-semibold text-[13px] rounded-[9px] transition-colors cursor-pointer"
-                  >
-                    Simpan Draf
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleAjukanKajur}
-                    className="h-[38px] px-4 bg-[#FFB020] hover:bg-[#EAA11A] text-[#0A2352] font-bold text-[13px] rounded-[9px] shadow-xs transition-colors cursor-pointer"
-                  >
-                    Ajukan ke Kajur
-                  </button>
-                </div>
-              </div>
+                      {index < WORKFLOW_STEPS.length - 1 && (
+                        <div
+                          className="hidden md:block flex-1 h-[1px] bg-[#E2E8F0] min-w-[16px]"
+                          aria-hidden="true"
+                        />
+                      )}
+                    </React.Fragment>
+                  );
+                })}
+              </ol>
             </section>
 
             {/* 4 Summary Cards */}
@@ -568,93 +610,164 @@ const DistribusiBebanPage = () => {
               </div>
             </div>
 
+            {/* Rekomendasi Sistem Tersedia Box */}
+            <section className="bg-[#F5F8FF] border border-[#D8E2F3] rounded-[14px] px-5 py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 shadow-[0_2px_10px_rgba(10,35,82,0.02)]">
+              <div className="flex items-start sm:items-center gap-3">
+                <Lightbulb
+                  size={17}
+                  strokeWidth={2}
+                  className="text-[#1B4FD8] shrink-0 mt-0.5 sm:mt-0"
+                  aria-hidden="true"
+                />
+                <div>
+                  <h4 className="text-[13.5px] font-bold text-[#0A2352] leading-snug">
+                    Rekomendasi sistem tersedia
+                  </h4>
+                  <p className="text-[12.5px] text-[#51607A] mt-0.5 leading-relaxed">
+                    Saran dosen per slot dari analisis gap, rekap kompetensi, dan bidang keahlian. Anda tetap bisa mengganti dosen per slot.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleApplyRecommendation}
+                  disabled={!isPeriodActive || currentCourses.length === 0}
+                  className="h-[38px] px-4 bg-[#0A2352] hover:bg-[#071A3D] text-white font-bold text-[13px] rounded-[9px] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  Terapkan rekomendasi
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSaveDraf}
+                  className="h-[38px] px-4 bg-white border border-[#D8E0EE] hover:border-[#0A2352]/40 hover:bg-slate-50 text-[#0A2352] font-bold text-[13px] rounded-[9px] transition-colors cursor-pointer"
+                >
+                  Simpan Draf
+                </button>
+                <button
+                  type="button"
+                  onClick={handleAjukanKajur}
+                  className="h-[38px] px-4 bg-[#FFB020] hover:bg-[#EAA11A] text-[#0A2352] font-bold text-[13px] rounded-[9px] shadow-xs transition-colors cursor-pointer"
+                >
+                  Ajukan ke Kajur
+                </button>
+              </div>
+            </section>
+
             {/* Main Card: Koordinator dan Pengampu */}
             <section className="bg-white rounded-[16px] border border-[#D8E0EE] p-5 sm:p-6 shadow-[0_2px_12px_rgba(10,35,82,0.03)]">
               <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                 <div>
                   <h3 className="text-[17px] sm:text-[18.5px] font-bold text-[#0A2352] leading-tight">
-                    Koordinator dan Pengampu Semester {selectedSemester} {selectedTahun}
+                    Koordinator dan Pengampu · Semester {selectedSemester} {selectedTahun}
                   </h3>
                   <p className="text-[13px] text-[#51607A] mt-1 leading-relaxed">
-                    Pilih maksimal 1 dosen untuk masing-masing slot Teori dan Praktikum pada setiap kelas berdasarkan matriks kompetensi. Setelah rapat jurusan (offline), hasil keputusan diinput kembali di halaman ini.
+                    Satu dosen untuk tiap slot Teori (T) dan Praktikum (P) di setiap kelas.
                   </p>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={handleExportExcel}
-                  disabled={!isPeriodActive || filteredCourses.length === 0}
-                  className="h-[38px] px-4 bg-[#FFB020] hover:bg-[#EAA11A] text-[#0A2352] font-bold text-[13px] rounded-[9px] shadow-xs inline-flex items-center gap-2 transition-colors cursor-pointer shrink-0 self-start disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  <Download size={15} strokeWidth={2.4} />
-                  <span>Ekspor Excel</span>
-                </button>
-              </div>
-
-              {/* Rekomendasi Sistem Box */}
-              <div className="mt-4 bg-[#EFF4FF] border border-[#D6DFF8] rounded-[12px] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div>
-                  <h4 className="text-[13.5px] font-bold text-[#0A2352]">
-                    Rekomendasi sistem
-                  </h4>
-                  <p className="text-[12.5px] text-[#51607A] mt-0.5 leading-relaxed">
-                    Sistem menyusun saran awal slot Teori dan Praktikum dari analisis gap, rekap kompetensi, dan kesesuaian bidang keahlian dosen. Anda dapat menyesuaikan atau mengganti dosen per slot.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={handleApplyRecommendation}
-                  disabled={!isPeriodActive || currentCourses.length === 0}
-                  className="h-[38px] px-4 bg-[#0A2352] hover:bg-[#071A3D] text-white font-bold text-[13px] rounded-[9px] shrink-0 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  Terapkan rekomendasi
-                </button>
-              </div>
-
-              {/* Search + Semester Pills + Legend */}
-              <div className="mt-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-                <div className="flex flex-wrap items-center gap-2">
-                  <input
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Cari mata kuliah / kode"
-                    className="w-full sm:w-[250px] h-[38px] px-3.5 bg-white border border-[#CBD5E1] rounded-[9px] text-[13px] text-[#0F1B33] placeholder-[#94A3B8] focus:outline-none focus:border-[#1B4FD8] focus:ring-[3px] focus:ring-[#D6DFF8]"
-                  />
+                <div className="flex flex-wrap items-center gap-2.5 shrink-0 self-start">
+                  <button
+                    type="button"
+                    onClick={() => setIsImportOpen(true)}
+                    disabled={!isPeriodActive || currentCourses.length === 0}
+                    className="h-[38px] px-4 bg-[#FFB020] hover:bg-[#EAA11A] text-[#0A2352] font-bold text-[13px] rounded-[9px] shadow-xs inline-flex items-center gap-2 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    <Upload size={15} strokeWidth={2.4} />
+                    <span>Import Excel</span>
+                  </button>
 
                   <button
                     type="button"
-                    onClick={() => setSemesterFilter('Semua')}
-                    className={`h-[36px] px-4 rounded-full text-[12.5px] transition-colors cursor-pointer ${
-                      semesterFilter === 'Semua'
-                        ? 'bg-[#0A2352] text-white font-bold'
-                        : 'bg-white border border-[#D8E0EE] text-[#0F1B33] hover:bg-slate-50 font-semibold'
-                    }`}
+                    onClick={handleExportExcel}
+                    disabled={!isPeriodActive || filteredCourses.length === 0}
+                    className="h-[38px] px-4 bg-[#FFB020] hover:bg-[#EAA11A] text-[#0A2352] font-bold text-[13px] rounded-[9px] shadow-xs inline-flex items-center gap-2 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                   >
-                    Semua semester
+                    <Download size={15} strokeWidth={2.4} />
+                    <span>Ekspor Excel</span>
                   </button>
-
-                  {availableSemesters.map((sem) => {
-                    const isSelected = String(semesterFilter) === String(sem);
-                    return (
-                      <button
-                        key={sem}
-                        type="button"
-                        onClick={() => setSemesterFilter(String(sem))}
-                        className={`h-[36px] px-4 rounded-full text-[12.5px] transition-colors cursor-pointer ${
-                          isSelected
-                            ? 'bg-[#0A2352] text-white font-bold'
-                            : 'bg-white border border-[#D8E0EE] text-[#0F1B33] hover:bg-slate-50 font-semibold'
-                        }`}
-                      >
-                        Semester {sem}
-                      </button>
-                    );
-                  })}
                 </div>
+              </div>
 
-                {/* Legend */}
-                <div className="flex items-center gap-4 text-[12.5px] font-medium text-[#51607A] shrink-0">
+              {/* Tab Navigasi */}
+              <div
+                role="tablist"
+                aria-label="Tampilan distribusi beban pengajar"
+                className="mt-4 flex flex-wrap items-center gap-2.5"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === 'classes'}
+                  onClick={() => setActiveTab('classes')}
+                  className={`h-[38px] px-5 rounded-full text-[13px] transition-colors cursor-pointer ${
+                    activeTab === 'classes'
+                      ? 'bg-[#0A2352] text-white font-bold'
+                      : 'bg-white border border-[#C7D4EC] text-[#0A2352] hover:bg-[#F8FAFC] font-semibold'
+                  }`}
+                >
+                  Penugasan per kelas
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === 'recap'}
+                  onClick={() => setActiveTab('recap')}
+                  className={`h-[38px] px-5 rounded-full text-[13px] transition-colors cursor-pointer ${
+                    activeTab === 'recap'
+                      ? 'bg-[#0A2352] text-white font-bold'
+                      : 'bg-white border border-[#C7D4EC] text-[#0A2352] hover:bg-[#F8FAFC] font-semibold'
+                  }`}
+                >
+                  Rekap beban per dosen
+                </button>
+              </div>
+
+              {/* Search + Filter Semester */}
+              <div className="mt-3.5 flex flex-wrap items-center gap-2">
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Cari mata kuliah atau kode"
+                  className="w-full sm:w-[250px] h-[38px] px-3.5 bg-white border border-[#CBD5E1] rounded-[9px] text-[13px] text-[#0F1B33] placeholder-[#94A3B8] focus:outline-none focus:border-[#1B4FD8] focus:ring-[3px] focus:ring-[#D6DFF8]"
+                />
+
+                <button
+                  type="button"
+                  onClick={() => setSemesterFilter('Semua')}
+                  className={`h-[36px] px-4 rounded-full text-[12.5px] transition-colors cursor-pointer ${
+                    semesterFilter === 'Semua'
+                      ? 'bg-[#0A2352] text-white font-bold'
+                      : 'bg-white border border-[#C7D4EC] text-[#0A2352] hover:bg-[#F8FAFC] font-semibold'
+                  }`}
+                >
+                  Semua
+                </button>
+
+                {availableSemesters.map((sem) => {
+                  const isSelected = String(semesterFilter) === String(sem);
+                  return (
+                    <button
+                      key={sem}
+                      type="button"
+                      onClick={() => setSemesterFilter(String(sem))}
+                      className={`h-[36px] px-4 rounded-full text-[12.5px] transition-colors cursor-pointer ${
+                        isSelected
+                          ? 'bg-[#0A2352] text-white font-bold'
+                          : 'bg-white border border-[#C7D4EC] text-[#0A2352] hover:bg-[#F8FAFC] font-semibold'
+                      }`}
+                    >
+                      Semester {sem}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Legend (khusus tab Penugasan per kelas) */}
+              {activeTab === 'classes' && (
+                <div className="mt-3.5 flex flex-wrap items-center gap-x-4 gap-y-2 text-[12.5px] font-medium text-[#51607A]">
                   <span className="inline-flex items-center gap-1.5">
                     <span className="w-3.5 h-3.5 rounded-[4px] bg-[#FEF3C7] border border-[#FCD34D] inline-block" />
                     <span>Koordinator</span>
@@ -663,16 +776,34 @@ const DistribusiBebanPage = () => {
                     <span className="w-3.5 h-3.5 rounded-[4px] bg-[#EEF4FF] border border-[#C7D7FE] inline-block" />
                     <span>Pengampu</span>
                   </span>
+                  <span className="inline-flex items-center gap-1 text-[#51607A]">
+                    <strong className="font-bold text-[#0F1B33]">T</strong>
+                    <span>= Teori ·</span>
+                    <strong className="font-bold text-[#0F1B33]">P</strong>
+                    <span>= Praktikum</span>
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="w-3.5 h-3.5 rounded-[4px] bg-white border border-dashed border-[#CBD5E1] inline-block" />
+                    <span>Belum dipilih</span>
+                  </span>
                 </div>
-              </div>
+              )}
 
-              {/* Grouped Table with Horizontal Scrolling Only on Container */}
+              {activeTab === 'classes' ? (
+              /* Grouped Table with Horizontal Scrolling Only on Container */
               <div className="mt-4 border border-[#D8E0EE] rounded-[12px] overflow-hidden bg-white shadow-2xs">
                 <div className="overflow-x-auto">
                   <table className="w-full min-w-[1520px] text-left border-collapse text-[13px]">
                     <thead>
                       {/* Tier 1 Header */}
                       <tr className="bg-[#0A2352] text-white font-bold text-[11.5px] tracking-wide">
+                        <th
+                          scope="col"
+                          rowSpan={2}
+                          className="py-3 px-3 text-center border-r border-[#1E3F7D] w-14 align-middle"
+                        >
+                          No
+                        </th>
                         <th
                           scope="col"
                           rowSpan={2}
@@ -770,7 +901,7 @@ const DistribusiBebanPage = () => {
 
                     <tbody className="divide-y divide-[#E2E8F0] bg-white">
                       {filteredCourses.length > 0 ? (
-                        filteredCourses.map((course) => {
+                        filteredCourses.map((course, index) => {
                           const { hasTeori, hasPraktik } =
                             getCourseSlotConfig(course);
                           const totalJam = getCourseTotalJam(course);
@@ -784,6 +915,11 @@ const DistribusiBebanPage = () => {
                               key={course.id}
                               className="hover:bg-[#F8FAFC] transition-colors align-top"
                             >
+                              {/* 0. No */}
+                              <td className="py-3.5 px-3 text-center font-semibold text-[#51607A] border-r border-[#E2E8F0]">
+                                {index + 1}
+                              </td>
+
                               {/* 1. Semester */}
                               <td className="py-3.5 px-3 text-center border-r border-[#E2E8F0]">
                                 <span className="inline-block px-2.5 py-0.5 rounded-[6px] bg-[#EEF4FF] text-[#1B4FD8] font-bold text-[11.5px] whitespace-nowrap">
@@ -932,7 +1068,7 @@ const DistribusiBebanPage = () => {
                       ) : (
                         <tr>
                           <td
-                            colSpan={9 + CLASS_KEYS.length}
+                            colSpan={10 + CLASS_KEYS.length}
                             className="py-12 px-4 text-center text-[#51607A] text-[13.5px]"
                           >
                             {!isPeriodActive
@@ -945,99 +1081,110 @@ const DistribusiBebanPage = () => {
                   </table>
                 </div>
               </div>
-            </section>
-
-            {/* Rekap Beban per Dosen Card */}
-            {lecturerLoadRecap.length > 0 && (
-              <section className="bg-white rounded-[16px] border border-[#D8E0EE] p-5 sm:p-6 shadow-[0_2px_12px_rgba(10,35,82,0.03)]">
-                <div className="mb-4">
-                  <h3 className="text-[17px] font-bold text-[#0A2352] leading-tight">
-                    Rekap beban per dosen
-                  </h3>
-                  <p className="text-[13px] text-[#51607A] mt-1">
+              ) : (
+                <div className="mt-4">
+                  <p className="text-[12.5px] text-[#51607A] mb-3">
                     Perhitungan beban SKS berdasarkan komponen slot Teori dan Praktikum yang diampu masing-masing dosen pada Semester {selectedSemester} {selectedTahun}. Koordinator tanpa slot kelas tidak dihitung sebagai pengampu.
                   </p>
-                </div>
-
-                <div className="border border-[#D8E0EE] rounded-[12px] overflow-hidden bg-white">
-                  <div className="overflow-x-auto">
-                    <table className="w-full min-w-[780px] text-left border-collapse text-[13px]">
-                      <thead>
-                        <tr className="bg-[#0A2352] text-white font-bold text-[11px] uppercase tracking-wider">
-                          <th scope="col" className="py-3 px-4 w-20">
-                            Kode
-                          </th>
-                          <th scope="col" className="py-3 px-4 min-w-[230px]">
-                            Nama Dosen
-                          </th>
-                          <th scope="col" className="py-3 px-3 text-center w-24">
-                            Mata Kuliah
-                          </th>
-                          <th scope="col" className="py-3 px-3 text-center w-32">
-                            Slot Teori
-                          </th>
-                          <th scope="col" className="py-3 px-3 text-center w-32">
-                            Slot Praktikum
-                          </th>
-                          <th scope="col" className="py-3 px-3 text-center w-28">
-                            Total SKS
-                          </th>
-                          <th scope="col" className="py-3 px-4 min-w-[200px]">
-                            Proporsi Beban
-                          </th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-[#E2E8F0] bg-white">
-                        {lecturerLoadRecap.map((item) => {
-                          const pct = Math.min(
-                            100,
-                            Math.round((item.totalSks / maxLoadSks) * 100)
-                          );
-                          return (
-                            <tr
-                              key={item.code}
-                              className="hover:bg-[#F8FAFC] transition-colors"
-                            >
-                              <td className="py-3 px-4 font-bold text-[#0A2352]">
-                                {item.code}
-                              </td>
-                              <td className="py-3 px-4 font-semibold text-[#0F1B33]">
-                                {item.name}
-                              </td>
-                              <td className="py-3 px-3 text-center text-[#51607A] font-medium">
-                                {item.courseCount} MK
-                              </td>
-                              <td className="py-3 px-3 text-center text-[#51607A] font-medium">
-                                {item.teoriSlots} slot ({item.sksTeori} SKS)
-                              </td>
-                              <td className="py-3 px-3 text-center text-[#51607A] font-medium">
-                                {item.praktikSlots} slot ({item.sksPraktikum} SKS)
-                              </td>
-                              <td className="py-3 px-3 text-center font-bold text-[#0A2352]">
-                                {item.totalSks} SKS
-                              </td>
-                              <td className="py-3 px-4">
-                                <div className="flex items-center gap-3">
-                                  <div className="flex-1 h-2 bg-[#EEF2F7] rounded-full overflow-hidden">
-                                    <div
-                                      className="h-full bg-[#FFB020] rounded-full transition-all duration-300"
-                                      style={{ width: `${pct}%` }}
-                                    />
-                                  </div>
-                                  <span className="text-[11.5px] font-semibold text-[#51607A] w-10 text-right">
-                                    {pct}%
-                                  </span>
-                                </div>
+                  <div className="border border-[#D8E0EE] rounded-[12px] overflow-hidden bg-white">
+                    <div className="overflow-x-auto">
+                      <table className="w-full min-w-[780px] text-left border-collapse text-[13px]">
+                        <thead>
+                          <tr className="bg-[#0A2352] text-white font-bold text-[11px] uppercase tracking-wider">
+                            <th scope="col" className="py-3 px-4 w-14 text-center">
+                              No
+                            </th>
+                            <th scope="col" className="py-3 px-4 w-20">
+                              Kode
+                            </th>
+                            <th scope="col" className="py-3 px-4 min-w-[230px]">
+                              Nama Dosen
+                            </th>
+                            <th scope="col" className="py-3 px-3 text-center w-24">
+                              Mata Kuliah
+                            </th>
+                            <th scope="col" className="py-3 px-3 text-center w-32">
+                              Slot Teori
+                            </th>
+                            <th scope="col" className="py-3 px-3 text-center w-32">
+                              Slot Praktikum
+                            </th>
+                            <th scope="col" className="py-3 px-3 text-center w-28">
+                              Total SKS
+                            </th>
+                            <th scope="col" className="py-3 px-4 min-w-[200px]">
+                              Proporsi Beban
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-[#E2E8F0] bg-white">
+                          {lecturerLoadRecap.length > 0 ? (
+                            lecturerLoadRecap.map((item, index) => {
+                              const pct = Math.min(
+                                100,
+                                Math.round((item.totalSks / maxLoadSks) * 100)
+                              );
+                              return (
+                                <tr
+                                  key={item.code}
+                                  className="hover:bg-[#F8FAFC] transition-colors"
+                                >
+                                  <td className="py-3 px-4 text-center font-semibold text-[#51607A]">
+                                    {index + 1}
+                                  </td>
+                                  <td className="py-3 px-4 font-bold text-[#0A2352]">
+                                    {item.code}
+                                  </td>
+                                  <td className="py-3 px-4 font-semibold text-[#0F1B33]">
+                                    {item.name}
+                                  </td>
+                                  <td className="py-3 px-3 text-center text-[#51607A] font-medium">
+                                    {item.courseCount} MK
+                                  </td>
+                                  <td className="py-3 px-3 text-center text-[#51607A] font-medium">
+                                    {item.teoriSlots} slot ({item.sksTeori} SKS)
+                                  </td>
+                                  <td className="py-3 px-3 text-center text-[#51607A] font-medium">
+                                    {item.praktikSlots} slot ({item.sksPraktikum} SKS)
+                                  </td>
+                                  <td className="py-3 px-3 text-center font-bold text-[#0A2352]">
+                                    {item.totalSks} SKS
+                                  </td>
+                                  <td className="py-3 px-4">
+                                    <div className="flex items-center gap-3">
+                                      <div className="flex-1 h-2 bg-[#EEF2F7] rounded-full overflow-hidden">
+                                        <div
+                                          className="h-full bg-[#FFB020] rounded-full transition-all duration-300"
+                                          style={{ width: `${pct}%` }}
+                                        />
+                                      </div>
+                                      <span className="text-[11.5px] font-semibold text-[#51607A] w-10 text-right">
+                                        {pct}%
+                                      </span>
+                                    </div>
+                                  </td>
+                                </tr>
+                              );
+                            })
+                          ) : (
+                            <tr>
+                              <td
+                                colSpan={8}
+                                className="py-12 px-4 text-center text-[#51607A] text-[13.5px]"
+                              >
+                                {!isPeriodActive
+                                  ? `Belum ada data rekap beban dosen untuk Tahun Ajaran ${selectedTahun} Semester ${selectedSemester}.`
+                                  : 'Tidak ada data dosen pengampu yang sesuai dengan filter yang dipilih.'}
                               </td>
                             </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
                   </div>
                 </div>
-              </section>
-            )}
+              )}
+            </section>
           </div>
         </main>
       </div>
@@ -1058,6 +1205,14 @@ const DistribusiBebanPage = () => {
           onSave={handleSaveAssignment}
         />
       )}
+
+      <DistribusiImportDialog
+        isOpen={isImportOpen}
+        onClose={() => setIsImportOpen(false)}
+        courses={courses}
+        templateCourses={filteredCourses.length > 0 ? filteredCourses : currentCourses}
+        onConfirmImport={handleConfirmImport}
+      />
     </div>
   );
 };

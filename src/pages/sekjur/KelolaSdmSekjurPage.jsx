@@ -1,17 +1,31 @@
-import React, { useState, useMemo } from 'react';
-import { Plus, Upload, Download, Pencil, Trash2 } from 'lucide-react';
+import React, { useState, useMemo, useEffect } from 'react';
+import { Plus, Upload, Download, ChevronDown } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import SekjurNavbar from '../../components/sekjur/SekjurNavbar';
 import SekjurSidebar from '../../components/sekjur/SekjurSidebar';
 import Toast from '../../components/common/Toast';
 import {
   ProdiFormDialog,
-  GantiKpsDialog,
-  TuFormDialog,
-  ConfirmDeleteDialog
+  AddTuUserDialog
 } from '../../components/sekjur/SdmDialogs';
 import SdmImportDialog from '../../components/sekjur/SdmImportDialog';
 import { exportSdmToExcel } from '../../components/sekjur/sdmExcelUtils';
+import {
+  fetchSekjurTuUsers,
+  fetchSekjurTuCandidates,
+  createSekjurTuUser,
+  toggleSekjurTuStatus
+} from '../../services/sekjurService';
+import { extractJurusanFromUnit } from '../../constants/competencyConstants';
+
+const PRESET_DOSEN_KPS = [
+  'Yeni Rokhayati, S.S.T., M.Sc.',
+  'Dr. Ahmad Hamim Thohari, S.T., M.T.',
+  'Nadya Satya Handayani, M.Kom.',
+  'Dwi Amalia Purnamasari, S.T., M.Kom.',
+  'Swono Sibagariang, S.Kom., M.Kom.',
+  'Sri Rahayu, S.Pd., M.Ed.'
+];
 
 const INITIAL_PRODI_LIST = [
   {
@@ -46,72 +60,38 @@ const INITIAL_PRODI_LIST = [
   }
 ];
 
-const INITIAL_TU_LIST = [
-  {
-    id: 1,
-    penempatan: 'TU Prodi IF',
-    nama: '[Nama TU]',
-    status: 'Aktif'
-  },
-  {
-    id: 2,
-    penempatan: 'TU Prodi AN',
-    nama: '[Nama TU]',
-    status: 'Aktif'
-  },
-  {
-    id: 3,
-    penempatan: 'TU Prodi TRM',
-    nama: '[Nama TU]',
-    status: 'Aktif'
-  }
-];
-
-const ActionIconButtons = ({ label, onEdit, onDelete }) => (
-  <div className="flex items-center gap-2">
-    <button
-      type="button"
-      onClick={onEdit}
-      title="Edit"
-      aria-label={`Edit ${label}`}
-      className="w-8 h-8 rounded-[8px] bg-[#EFF4FE] hover:bg-[#D6DFF8] text-[#1B4FD8] inline-flex items-center justify-center transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#1B4FD8]/30"
-    >
-      <Pencil size={15} strokeWidth={2.2} />
-    </button>
-    <button
-      type="button"
-      onClick={onDelete}
-      title="Hapus"
-      aria-label={`Hapus ${label}`}
-      className="w-8 h-8 rounded-[8px] bg-[#FEE4E2] hover:bg-[#FECDCA] text-[#B42318] inline-flex items-center justify-center transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#B42318]/30"
-    >
-      <Trash2 size={15} strokeWidth={2.2} />
-    </button>
-  </div>
-);
-
 const KelolaSdmSekjurPage = () => {
   const { user } = useAuth();
   const userName = user?.name || 'Qeysha Nadine';
   const userRole =
     user?.role === 'Sekjur' || !user ? 'Sekretaris Jurusan' : user.role;
 
+  const userJurusan =
+    user?.jurusan ||
+    extractJurusanFromUnit(user?.unit || user?.prodi) ||
+    'Teknik Informatika';
+
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [activeMenu, setActiveMenu] = useState('sdm');
 
   const [prodiList, setProdiList] = useState(INITIAL_PRODI_LIST);
-  const [tuList, setTuList] = useState(INITIAL_TU_LIST);
+
+  // Inline KPS editing state
+  const [editingKpsProdiId, setEditingKpsProdiId] = useState(null);
+  const [draftKpsValue, setDraftKpsValue] = useState('');
+
+  // TU Jurusan state (loaded from database pengguna role = 'Tata Usaha')
+  const [tuUsers, setTuUsers] = useState([]);
+  const [tuCandidates, setTuCandidates] = useState([]);
+  const [tuJurusan, setTuJurusan] = useState(userJurusan);
+  const [isLoadingTu, setIsLoadingTu] = useState(true);
+  const [isLoadingCandidates, setIsLoadingCandidates] = useState(false);
+  const [togglingTuId, setTogglingTuId] = useState(null);
+  const [tuError, setTuError] = useState('');
 
   // Dialog states
   const [isAddProdiOpen, setIsAddProdiOpen] = useState(false);
-  const [editingKpsProdi, setEditingKpsProdi] = useState(null);
-  const [deletingProdiItem, setDeletingProdiItem] = useState(null);
-  const [tuDialogState, setTuDialogState] = useState({
-    isOpen: false,
-    mode: 'add',
-    item: null
-  });
-  const [deletingTuItem, setDeletingTuItem] = useState(null);
+  const [isAddTuOpen, setIsAddTuOpen] = useState(false);
   const [isImportOpen, setIsImportOpen] = useState(false);
 
   // Toast
@@ -120,6 +100,47 @@ const KelolaSdmSekjurPage = () => {
   const showToast = (message, type = 'success') => {
     setToast({ message, type });
   };
+
+  useEffect(() => {
+    let cancelled = false;
+    const loadTuUsers = async () => {
+      try {
+        const [usersData, candidatesData] = await Promise.all([
+          fetchSekjurTuUsers(),
+          fetchSekjurTuCandidates().catch(() => ({ candidates: [] }))
+        ]);
+        if (cancelled) return;
+        setTuJurusan(usersData.jurusan || userJurusan);
+        setTuUsers(usersData.tuUsers || []);
+        setTuCandidates(candidatesData.candidates || []);
+        setTuError('');
+      } catch (err) {
+        if (cancelled) return;
+        setTuError(
+          err.message || 'Gagal memuat daftar pengguna TU dari database.'
+        );
+      } finally {
+        if (!cancelled) {
+          setIsLoadingTu(false);
+        }
+      }
+    };
+
+    loadTuUsers();
+    return () => {
+      cancelled = true;
+    };
+  }, [userJurusan]);
+
+  const kpsOptions = useMemo(() => {
+    const set = new Set(PRESET_DOSEN_KPS);
+    prodiList.forEach((item) => {
+      if (item.kps && item.kps !== 'Belum ditetapkan') {
+        set.add(item.kps);
+      }
+    });
+    return Array.from(set);
+  }, [prodiList]);
 
   // Summary KPI counts
   const assignedKpsCount = useMemo(
@@ -131,8 +152,18 @@ const KelolaSdmSekjurPage = () => {
   );
 
   const activeTuCount = useMemo(
-    () => tuList.filter((item) => item.status === 'Aktif').length,
-    [tuList]
+    () => tuUsers.filter((item) => item.status === 'Aktif').length,
+    [tuUsers]
+  );
+
+  const tuListForExport = useMemo(
+    () =>
+      tuUsers.map((item) => ({
+        penempatan: `TU Jurusan ${item.jurusan || tuJurusan}`,
+        nama: item.name,
+        status: item.status
+      })),
+    [tuUsers, tuJurusan]
   );
 
   // Prodi & KPS handlers
@@ -147,66 +178,82 @@ const KelolaSdmSekjurPage = () => {
     showToast(`Program studi "${newProdi.nama}" berhasil ditambahkan!`);
   };
 
-  const handleSaveKps = (prodiId, newKps) => {
+  const handleStartEditKps = (item) => {
+    setEditingKpsProdiId(item.id);
+    setDraftKpsValue(item.kps || kpsOptions[0] || '');
+  };
+
+  const handleSaveInlineKps = (prodiId) => {
+    const clean = draftKpsValue.trim();
+    if (!clean) {
+      showToast('Silakan pilih KPS terlebih dahulu.', 'error');
+      return;
+    }
+
     setProdiList((prev) =>
       prev.map((item) =>
-        item.id === prodiId ? { ...item, kps: newKps } : item
+        item.id === prodiId ? { ...item, kps: clean } : item
       )
     );
+    setEditingKpsProdiId(null);
+    setDraftKpsValue('');
     showToast('Ketua Program Studi (KPS) berhasil diperbarui!');
   };
 
-  const handleDeleteProdi = (prodiId) => {
-    setProdiList((prev) => prev.filter((item) => item.id !== prodiId));
-    setDeletingProdiItem(null);
-    showToast('Data program studi berhasil dihapus.');
-  };
-
-  // TU handlers
-  const handleSaveTu = (tuPayload) => {
-    if (tuDialogState.mode === 'edit' && tuPayload.id) {
-      setTuList((prev) =>
-        prev.map((item) =>
-          item.id === tuPayload.id ? { ...item, ...tuPayload } : item
-        )
-      );
-      showToast(`Data ${tuPayload.penempatan} berhasil diperbarui!`);
-    } else {
-      setTuList((prev) => [
-        ...prev,
-        {
-          id: Date.now(),
-          penempatan: tuPayload.penempatan,
-          nama: tuPayload.nama,
-          status: tuPayload.status
-        }
-      ]);
-      showToast(`Tenaga Administrasi "${tuPayload.penempatan}" berhasil ditambahkan!`);
+  // TU Jurusan handlers
+  const handleOpenAddTu = async () => {
+    setIsAddTuOpen(true);
+    setIsLoadingCandidates(true);
+    try {
+      const data = await fetchSekjurTuCandidates();
+      setTuCandidates(data.candidates || []);
+    } catch {
+      // Keep previously loaded candidates if refresh fails
+    } finally {
+      setIsLoadingCandidates(false);
     }
   };
 
-  const handleDeleteTu = (tuId) => {
-    setTuList((prev) => prev.filter((item) => item.id !== tuId));
-    setDeletingTuItem(null);
-    showToast('Data Tenaga Administrasi berhasil dihapus.');
+  const handleCreateTuUser = async (payload) => {
+    const res = await createSekjurTuUser(payload);
+    setTuJurusan(res.jurusan || tuJurusan);
+    setTuUsers(res.tuUsers || []);
+    setTuError('');
+    showToast(res.message);
+  };
+
+  const handleToggleTuStatus = async (tuItem) => {
+    const nextStatus = tuItem.status === 'Aktif' ? 'Nonaktif' : 'Aktif';
+    setTogglingTuId(tuItem.id);
+    try {
+      const res = await toggleSekjurTuStatus(tuItem.id, nextStatus);
+      setTuJurusan(res.jurusan || tuJurusan);
+      setTuUsers(res.tuUsers || []);
+      setTuError('');
+      showToast(res.message);
+    } catch (err) {
+      showToast(err.message || 'Gagal memperbarui status TU.', 'error');
+    } finally {
+      setTogglingTuId(null);
+    }
   };
 
   // Excel Export & Import handlers
   const handleExportExcel = () => {
-    if (prodiList.length === 0 && tuList.length === 0) {
+    if (prodiList.length === 0 && tuListForExport.length === 0) {
       showToast('Tidak ada data SDM Jurusan untuk diekspor.', 'error');
       return;
     }
 
     try {
-      exportSdmToExcel(prodiList, tuList);
+      exportSdmToExcel(prodiList, tuListForExport);
       showToast('Data SDM Jurusan berhasil diekspor ke Data_SDM_Jurusan.xlsx!');
     } catch {
       showToast('Gagal mengekspor data SDM Jurusan ke Excel.', 'error');
     }
   };
 
-  const handleConfirmImport = ({ prodiItems = [], tuItems = [] }) => {
+  const handleConfirmImport = ({ prodiItems = [] }) => {
     const baseId = Date.now();
 
     if (prodiItems.length > 0) {
@@ -217,22 +264,13 @@ const KelolaSdmSekjurPage = () => {
           ...item
         }))
       ]);
+      showToast(`Berhasil mengimpor ${prodiItems.length} data Prodi & KPS!`);
+    } else {
+      showToast(
+        'Akun TU dikelola melalui Admin dan dipilih pada bagian Tenaga Administrasi (TU) Jurusan.',
+        'error'
+      );
     }
-
-    if (tuItems.length > 0) {
-      setTuList((prev) => [
-        ...prev,
-        ...tuItems.map((item, idx) => ({
-          id: baseId + 1000 + idx,
-          ...item
-        }))
-      ]);
-    }
-
-    const parts = [];
-    if (prodiItems.length > 0) parts.push(`${prodiItems.length} data Prodi & KPS`);
-    if (tuItems.length > 0) parts.push(`${tuItems.length} data TU`);
-    showToast(`Berhasil mengimpor ${parts.join(' dan ')}!`);
   };
 
   return (
@@ -346,9 +384,9 @@ const KelolaSdmSekjurPage = () => {
                 <button
                   type="button"
                   onClick={() => setIsAddProdiOpen(true)}
-                  className="h-[42px] px-4.5 bg-[#1B4FD8] hover:bg-[#153EB5] text-white font-bold text-[13.5px] rounded-[10px] shadow-xs inline-flex items-center justify-center gap-2 transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#1B4FD8] shrink-0 self-start sm:self-auto whitespace-nowrap"
+                  className="h-[40px] px-4 bg-[#FFB020] hover:bg-[#EAA11A] text-[#0A2352] font-bold text-[13.5px] rounded-[10px] shadow-xs inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#FFB020]/50 shrink-0 self-start sm:self-auto whitespace-nowrap"
                 >
-                  <Plus size={17} strokeWidth={2.5} />
+                  <Plus size={16} strokeWidth={2.5} />
                   <span>Tambah Prodi</span>
                 </button>
               </div>
@@ -364,39 +402,75 @@ const KelolaSdmSekjurPage = () => {
                         <th scope="col" className="py-3.5 px-4 min-w-[200px]">
                           PROGRAM STUDI
                         </th>
-                        <th scope="col" className="py-3.5 px-4 min-w-[220px]">
+                        <th scope="col" className="py-3.5 px-4 min-w-[260px]">
                           KPS
                         </th>
-                        <th scope="col" className="py-3.5 px-4 w-32">
+                        <th scope="col" className="py-3.5 px-4 w-36">
                           AKSI
                         </th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#E2E8F0]">
                       {prodiList.length > 0 ? (
-                        prodiList.map((item) => (
-                          <tr
-                            key={item.id}
-                            className="hover:bg-[#F8FAFC]/80 transition-colors"
-                          >
-                            <td className="py-3.5 px-4 font-bold text-[#1B4FD8]">
-                              {item.kode}
-                            </td>
-                            <td className="py-3.5 px-4 font-bold text-[#0F1B33]">
-                              {item.nama}
-                            </td>
-                            <td className="py-3.5 px-4 text-[#51607A] font-medium">
-                              {item.kps}
-                            </td>
-                            <td className="py-3.5 px-4">
-                              <ActionIconButtons
-                                label={`${item.nama} (${item.kode})`}
-                                onEdit={() => setEditingKpsProdi(item)}
-                                onDelete={() => setDeletingProdiItem(item)}
-                              />
-                            </td>
-                          </tr>
-                        ))
+                        prodiList.map((item) => {
+                          const isEditing = editingKpsProdiId === item.id;
+                          return (
+                            <tr
+                              key={item.id}
+                              className="hover:bg-[#F8FAFC]/80 transition-colors"
+                            >
+                              <td className="py-3.5 px-4 font-bold text-[#1B4FD8]">
+                                {item.kode}
+                              </td>
+                              <td className="py-3.5 px-4 font-bold text-[#0F1B33]">
+                                {item.nama}
+                              </td>
+                              <td className="py-3 px-4 text-[#51607A] font-medium">
+                                {isEditing ? (
+                                  <div className="relative inline-block w-full max-w-[360px]">
+                                    <select
+                                      value={draftKpsValue}
+                                      onChange={(e) => setDraftKpsValue(e.target.value)}
+                                      aria-label={`Pilih KPS untuk ${item.nama}`}
+                                      className="w-full h-[38px] bg-white border border-[#CBD5E1] rounded-[8px] pl-3.5 pr-9 text-[13px] font-medium text-[#0F1B33] appearance-none cursor-pointer focus:outline-none focus:border-[#1B4FD8] focus:ring-[3px] focus:ring-[#D6DFF8]"
+                                    >
+                                      {kpsOptions.map((dosen) => (
+                                        <option key={dosen} value={dosen}>
+                                          {dosen}
+                                        </option>
+                                      ))}
+                                    </select>
+                                    <ChevronDown
+                                      size={15}
+                                      className="text-[#51607A] pointer-events-none absolute right-3 top-1/2 -translate-y-1/2"
+                                    />
+                                  </div>
+                                ) : (
+                                  <span>{item.kps}</span>
+                                )}
+                              </td>
+                              <td className="py-3 px-4">
+                                {isEditing ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleSaveInlineKps(item.id)}
+                                    className="h-[34px] px-4 bg-[#0A2352] hover:bg-[#071A3D] text-white font-bold text-[12.5px] rounded-[8px] transition-colors cursor-pointer"
+                                  >
+                                    Simpan
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleStartEditKps(item)}
+                                    className="h-[34px] px-3.5 bg-white border border-[#D8E0EE] hover:border-[#0A2352]/40 hover:bg-slate-50 text-[#0A2352] font-semibold text-[12.5px] rounded-[8px] transition-colors cursor-pointer whitespace-nowrap"
+                                  >
+                                    Ganti KPS
+                                  </button>
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })
                       ) : (
                         <tr>
                           <td
@@ -413,63 +487,89 @@ const KelolaSdmSekjurPage = () => {
               </div>
             </section>
 
-            {/* Card 2: Tenaga Administrasi (TU) */}
+            {/* Card 2: Tenaga Administrasi (TU) Jurusan */}
             <section className="bg-white rounded-[16px] border border-[#D8E0EE] p-5 sm:p-6 shadow-[0_2px_12px_rgba(10,35,82,0.03)]">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
                 <div>
                   <h3 className="text-[17px] sm:text-[18px] font-bold text-[#0A2352] leading-tight">
-                    Tenaga Administrasi (TU)
+                    Tenaga Administrasi (TU) Jurusan
                   </h3>
                   <p className="text-[13px] text-[#51607A] mt-1">
-                    Perbarui data saat ada rotasi TU. TU yang aktif mengisi matriks kompetensi.
+                    Satu jurusan bisa punya beberapa TU. Atur siapa yang aktif saat ada rotasi. TU yang aktif dapat menerbitkan form kompetensi.
                   </p>
                 </div>
 
                 <button
                   type="button"
-                  onClick={() =>
-                    setTuDialogState({ isOpen: true, mode: 'add', item: null })
-                  }
-                  className="h-[42px] px-4.5 bg-[#1B4FD8] hover:bg-[#153EB5] text-white font-bold text-[13.5px] rounded-[10px] shadow-xs inline-flex items-center justify-center gap-2 transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#1B4FD8] shrink-0 self-start sm:self-auto whitespace-nowrap"
+                  onClick={handleOpenAddTu}
+                  className="h-[40px] px-4 bg-[#FFB020] hover:bg-[#EAA11A] text-[#0A2352] font-bold text-[13.5px] rounded-[10px] shadow-xs inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#FFB020]/50 shrink-0 self-start sm:self-auto whitespace-nowrap"
                 >
-                  <Plus size={17} strokeWidth={2.5} />
+                  <Plus size={16} strokeWidth={2.5} />
                   <span>Tambah TU</span>
                 </button>
               </div>
 
+              {tuError && (
+                <p className="mb-3 text-[12.5px] font-medium text-[#B42318]">
+                  {tuError}
+                </p>
+              )}
+
               <div className="border border-[#E2E8F0] rounded-[12px] overflow-hidden bg-white">
                 <div className="overflow-x-auto">
-                  <table className="w-full min-w-[620px] text-left border-collapse text-[13.5px]">
+                  <table className="w-full min-w-[700px] text-left border-collapse text-[13.5px]">
                     <thead>
                       <tr className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[#51607A] font-bold text-[11.5px] uppercase tracking-wider">
-                        <th scope="col" className="py-3.5 px-4 min-w-[160px]">
-                          PENEMPATAN
+                        <th scope="col" className="py-3.5 px-4 w-16">
+                          NO.
                         </th>
                         <th scope="col" className="py-3.5 px-4 min-w-[180px]">
-                          NAMA
+                          NAMA LENGKAP
+                        </th>
+                        <th scope="col" className="py-3.5 px-4 w-32">
+                          NIP / NIK
+                        </th>
+                        <th scope="col" className="py-3.5 px-4 min-w-[220px]">
+                          EMAIL
                         </th>
                         <th scope="col" className="py-3.5 px-4 w-32">
                           STATUS
                         </th>
-                        <th scope="col" className="py-3.5 px-4 w-32">
+                        <th scope="col" className="py-3.5 px-4 w-36">
                           AKSI
                         </th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#E2E8F0]">
-                      {tuList.length > 0 ? (
-                        tuList.map((item) => {
+                      {isLoadingTu ? (
+                        <tr>
+                          <td
+                            colSpan={6}
+                            className="py-10 px-4 text-center text-[#51607A] text-[13.5px]"
+                          >
+                            Memuat data Tenaga Administrasi (TU)...
+                          </td>
+                        </tr>
+                      ) : tuUsers.length > 0 ? (
+                        tuUsers.map((item, index) => {
                           const isActive = item.status === 'Aktif';
+                          const isBusy = togglingTuId === item.id;
                           return (
                             <tr
                               key={item.id}
                               className="hover:bg-[#F8FAFC]/80 transition-colors"
                             >
+                              <td className="py-3.5 px-4 text-[#51607A] font-medium">
+                                {index + 1}
+                              </td>
                               <td className="py-3.5 px-4 font-bold text-[#0F1B33]">
-                                {item.penempatan}
+                                {item.name}
                               </td>
                               <td className="py-3.5 px-4 text-[#51607A] font-medium">
-                                {item.nama}
+                                {item.nik || item.nip || '-'}
+                              </td>
+                              <td className="py-3.5 px-4 text-[#51607A] font-medium">
+                                {item.email || '-'}
                               </td>
                               <td className="py-3.5 px-4">
                                 <span
@@ -482,18 +582,26 @@ const KelolaSdmSekjurPage = () => {
                                   {item.status}
                                 </span>
                               </td>
-                              <td className="py-3.5 px-4">
-                                <ActionIconButtons
-                                  label={`${item.penempatan} (${item.nama})`}
-                                  onEdit={() =>
-                                    setTuDialogState({
-                                      isOpen: true,
-                                      mode: 'edit',
-                                      item
-                                    })
-                                  }
-                                  onDelete={() => setDeletingTuItem(item)}
-                                />
+                              <td className="py-3 px-4">
+                                {isActive ? (
+                                  <button
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={() => handleToggleTuStatus(item)}
+                                    className="h-[34px] px-3.5 bg-white border border-[#F4C7C3] hover:bg-[#FEF3F2] text-[#C81E1E] font-semibold text-[12.5px] rounded-[8px] transition-colors cursor-pointer disabled:opacity-50"
+                                  >
+                                    {isBusy ? 'Memproses...' : 'Nonaktifkan'}
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={() => handleToggleTuStatus(item)}
+                                    className="h-[34px] px-4 bg-white border border-[#D8E0EE] hover:border-[#0A2352]/40 hover:bg-slate-50 text-[#0A2352] font-semibold text-[12.5px] rounded-[8px] transition-colors cursor-pointer disabled:opacity-50"
+                                  >
+                                    {isBusy ? 'Memproses...' : 'Aktifkan'}
+                                  </button>
+                                )}
                               </td>
                             </tr>
                           );
@@ -501,10 +609,10 @@ const KelolaSdmSekjurPage = () => {
                       ) : (
                         <tr>
                           <td
-                            colSpan={4}
+                            colSpan={6}
                             className="py-10 px-4 text-center text-[#51607A] text-[13.5px]"
                           >
-                            Belum ada data Tenaga Administrasi (TU).
+                            Belum ada akun Tenaga Administrasi (TU) untuk Jurusan {tuJurusan}.
                           </td>
                         </tr>
                       )}
@@ -537,48 +645,14 @@ const KelolaSdmSekjurPage = () => {
         />
       )}
 
-      {editingKpsProdi && (
-        <GantiKpsDialog
-          key={editingKpsProdi.id}
-          isOpen={Boolean(editingKpsProdi)}
-          prodi={editingKpsProdi}
-          onClose={() => setEditingKpsProdi(null)}
-          onSave={handleSaveKps}
-        />
-      )}
-
-      {deletingProdiItem && (
-        <ConfirmDeleteDialog
-          isOpen={Boolean(deletingProdiItem)}
-          title="Hapus Program Studi"
-          subtitle="Konfirmasi penghapusan data program studi"
-          itemLabel={`${deletingProdiItem.nama} (${deletingProdiItem.kode})`}
-          onClose={() => setDeletingProdiItem(null)}
-          onConfirm={() => handleDeleteProdi(deletingProdiItem.id)}
-        />
-      )}
-
-      {tuDialogState.isOpen && (
-        <TuFormDialog
-          key={tuDialogState.item?.id || 'new-tu'}
-          isOpen={tuDialogState.isOpen}
-          mode={tuDialogState.mode}
-          initialTu={tuDialogState.item}
-          onClose={() =>
-            setTuDialogState({ isOpen: false, mode: 'add', item: null })
-          }
-          onSave={handleSaveTu}
-        />
-      )}
-
-      {deletingTuItem && (
-        <ConfirmDeleteDialog
-          isOpen={Boolean(deletingTuItem)}
-          title="Hapus Data TU"
-          subtitle="Konfirmasi penghapusan penempatan TU"
-          itemLabel={`${deletingTuItem.penempatan} (${deletingTuItem.nama})`}
-          onClose={() => setDeletingTuItem(null)}
-          onConfirm={() => handleDeleteTu(deletingTuItem.id)}
+      {isAddTuOpen && (
+        <AddTuUserDialog
+          isOpen={isAddTuOpen}
+          jurusan={tuJurusan}
+          candidates={tuCandidates}
+          isLoadingCandidates={isLoadingCandidates}
+          onClose={() => setIsAddTuOpen(false)}
+          onSave={handleCreateTuUser}
         />
       )}
 
@@ -587,7 +661,7 @@ const KelolaSdmSekjurPage = () => {
           isOpen={isImportOpen}
           onClose={() => setIsImportOpen(false)}
           existingProdiList={prodiList}
-          existingTuList={tuList}
+          existingTuList={tuListForExport}
           onConfirmImport={handleConfirmImport}
         />
       )}

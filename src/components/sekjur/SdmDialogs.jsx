@@ -398,6 +398,185 @@ export const TuFormDialog = ({ isOpen, mode = 'add', initialTu, onClose, onSave 
   );
 };
 
+export const AddTuUserDialog = ({
+  isOpen,
+  jurusan = 'Teknik Informatika',
+  candidates = [],
+  isLoadingCandidates = false,
+  onClose,
+  onSave
+}) => {
+  const [selectedUserId, setSelectedUserId] = useState('');
+  const [status, setStatus] = useState('Aktif');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [error, setError] = useState('');
+
+  const selectedCandidate =
+    candidates.find((c) => String(c.id) === String(selectedUserId)) || null;
+
+  const handleSelectUser = (nextId) => {
+    setSelectedUserId(nextId);
+    setError('');
+    const found = candidates.find((c) => String(c.id) === String(nextId));
+    if (found?.status) {
+      setStatus(found.status);
+    }
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (!selectedUserId) {
+      setError('Silakan pilih nama TU dari data akun Admin.');
+      return;
+    }
+
+    setIsSubmitting(true);
+    setError('');
+    try {
+      await onSave({
+        userId: Number(selectedUserId),
+        status
+      });
+      onClose();
+    } catch (err) {
+      setError(err.message || 'Gagal menambahkan Tenaga Administrasi (TU).');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  return (
+    <ModalShell
+      isOpen={isOpen}
+      onClose={onClose}
+      title="Tambah Tenaga Administrasi (TU)"
+      subtitle={`Pilih akun TU dari Admin untuk Jurusan ${jurusan}`}
+    >
+      <form onSubmit={handleSubmit}>
+        <div className="p-6 space-y-4">
+          {error && (
+            <div className="px-3.5 py-2.5 bg-[#FEE4E2] border border-[#FECACA] rounded-[10px] text-[12.5px] font-medium text-[#B42318]">
+              {error}
+            </div>
+          )}
+
+          <div>
+            <label
+              htmlFor="add-tu-name-select"
+              className="block text-[13px] font-bold text-[#0F1B33] mb-1.5"
+            >
+              Nama Lengkap
+            </label>
+            <select
+              id="add-tu-name-select"
+              value={selectedUserId}
+              onChange={(e) => handleSelectUser(e.target.value)}
+              disabled={isLoadingCandidates || isSubmitting}
+              className="w-full h-[42px] px-3.5 bg-white border border-[#CBD5E1] rounded-[10px] text-[13.5px] font-medium text-[#0F1B33] focus:outline-none focus:border-[#1B4FD8] focus:ring-[3px] focus:ring-[#D6DFF8] transition-all cursor-pointer disabled:bg-slate-100 disabled:cursor-not-allowed"
+              required
+            >
+              <option value="">
+                {isLoadingCandidates
+                  ? 'Memuat daftar TU dari Admin...'
+                  : candidates.length === 0
+                    ? 'Belum ada akun TU dari Admin'
+                    : 'Pilih nama TU'}
+              </option>
+              {candidates.map((candidate) => (
+                <option key={candidate.id} value={String(candidate.id)}>
+                  {candidate.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label
+              htmlFor="add-tu-email"
+              className="block text-[13px] font-bold text-[#0F1B33] mb-1.5"
+            >
+              Email
+            </label>
+            <input
+              id="add-tu-email"
+              type="email"
+              value={selectedCandidate?.email || ''}
+              readOnly
+              placeholder="Terisi otomatis sesuai nama yang dipilih"
+              className="w-full h-[42px] px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-[10px] text-[13.5px] text-[#51607A] focus:outline-none cursor-default"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div>
+              <label
+                htmlFor="add-tu-nip"
+                className="block text-[13px] font-bold text-[#0F1B33] mb-1.5"
+              >
+                NIP / NIK
+              </label>
+              <input
+                id="add-tu-nip"
+                type="text"
+                value={
+                  selectedCandidate
+                    ? selectedCandidate.nik || selectedCandidate.nip || '-'
+                    : ''
+                }
+                readOnly
+                placeholder="Terisi otomatis"
+                className="w-full h-[42px] px-3.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-[10px] text-[13.5px] text-[#51607A] focus:outline-none cursor-default"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="add-tu-status"
+                className="block text-[13px] font-bold text-[#0F1B33] mb-1.5"
+              >
+                Status
+              </label>
+              <select
+                id="add-tu-status"
+                value={status}
+                onChange={(e) => setStatus(e.target.value)}
+                disabled={isSubmitting}
+                className="w-full h-[42px] px-3.5 bg-white border border-[#CBD5E1] rounded-[10px] text-[13.5px] font-medium text-[#0F1B33] focus:outline-none focus:border-[#1B4FD8] focus:ring-[3px] focus:ring-[#D6DFF8] transition-all cursor-pointer"
+              >
+                <option value="Aktif">Aktif</option>
+                <option value="Nonaktif">Nonaktif</option>
+              </select>
+            </div>
+          </div>
+
+          <p className="text-[12px] text-[#51607A]">
+            Data nama, NIP/NIK, dan email diambil langsung dari akun berperan Tata Usaha yang dibuat Admin.
+          </p>
+        </div>
+
+        <div className="flex items-center justify-end gap-3 px-6 py-4 bg-[#F8FAFC] border-t border-[#E2E8F0]">
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={isSubmitting}
+            className="px-4 py-2 border border-[#D8E0EE] text-[#51607A] hover:bg-white hover:text-[#0F1B33] font-semibold text-[13.5px] rounded-[9px] transition-colors cursor-pointer disabled:opacity-50"
+          >
+            Batal
+          </button>
+          <button
+            type="submit"
+            disabled={isSubmitting || isLoadingCandidates || !selectedUserId}
+            className="flex items-center gap-2 px-5 py-2 bg-[#FFB020] hover:bg-[#EAA11A] text-[#0A2352] font-bold text-[13.5px] rounded-[9px] shadow-xs transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            <Check size={16} strokeWidth={2.5} />
+            {isSubmitting ? 'Menyimpan...' : 'Simpan TU'}
+          </button>
+        </div>
+      </form>
+    </ModalShell>
+  );
+};
+
 export const ConfirmDeleteDialog = ({
   isOpen,
   title,
