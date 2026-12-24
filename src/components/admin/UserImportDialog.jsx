@@ -123,7 +123,7 @@ const UserImportDialog = ({
         {step === 'select' && (
           <div>
             <p className="text-[13px] text-slate mb-4 leading-relaxed">
-              Isi kolom: nama lengkap, NIP/NIK, nama pengguna, surel, peran.
+              Isi kolom: Nama Lengkap, NIP/NIK, Surel, Peran, Program Studi (opsional), Jurusan.
             </p>
 
             {/* Drag & Drop Area */}

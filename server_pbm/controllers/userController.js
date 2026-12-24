@@ -39,8 +39,8 @@ const getUsers = async (req, res) => {
 
   if (search && search.trim() !== '') {
     const keyword = `%${search.trim()}%`;
-    conditions.push('(name LIKE ? OR nip LIKE ? OR nik LIKE ? OR username LIKE ? OR email LIKE ? OR jurusan LIKE ?)');
-    params.push(keyword, keyword, keyword, keyword, keyword, keyword);
+    conditions.push('(name LIKE ? OR nip LIKE ? OR nik LIKE ? OR email LIKE ? OR jurusan LIKE ?)');
+    params.push(keyword, keyword, keyword, keyword, keyword);
   }
 
   if (role && role !== 'Semua Peran') {
@@ -118,7 +118,7 @@ const getUsers = async (req, res) => {
 const createUser = async (req, res) => {
   const { name, nipNik, username, email, password, role, jurusan, unit, status } = req.body || {};
 
-  if (!name?.trim() || !nipNik?.trim() || !username?.trim() || !email?.trim() || !password || !role) {
+  if (!name?.trim() || !nipNik?.trim() || !email?.trim() || !password || !role) {
     return res.status(400).json({
       status: 'error',
       message: 'Semua field wajib diisi.',
@@ -135,25 +135,19 @@ const createUser = async (req, res) => {
   const normalizedStatus = VALID_STATUSES.includes(status) ? status : 'Aktif';
   const cleanName = name.trim();
   const cleanNip = nipNik.trim();
-  const cleanUsername = username.trim();
+  const cleanUsername = username?.trim() || null;
   const cleanEmail = email.trim();
 
   try {
     const [existing] = await pool.query(
-      `SELECT id, username, email, role, nip
+      `SELECT id, role, nip
        FROM pengguna
-       WHERE LOWER(username) = LOWER(?) OR LOWER(email) = LOWER(?) OR (role = ? AND nip = ?)
+       WHERE role = ? AND (nip = ? OR nik = ?) AND (jurusan <=> ?)
        LIMIT 1`,
-      [cleanUsername, cleanEmail, role, cleanNip]
+      [role, cleanNip, cleanNip, role === 'Admin' ? (jurusan?.trim() || null) : (jurusan?.trim() || 'Teknik Informatika')]
     );
 
     if (existing[0]) {
-      if (existing[0].username?.toLowerCase() === cleanUsername.toLowerCase()) {
-        return res.status(409).json({ status: 'error', message: 'Nama pengguna sudah terdaftar.' });
-      }
-      if (existing[0].email?.toLowerCase() === cleanEmail.toLowerCase()) {
-        return res.status(409).json({ status: 'error', message: 'Surel sudah terdaftar.' });
-      }
       return res.status(409).json({ status: 'error', message: 'Kombinasi peran dan NIP/NIK sudah terdaftar.' });
     }
 
@@ -197,7 +191,7 @@ const updateUser = async (req, res) => {
     return res.status(400).json({ status: 'error', message: 'ID pengguna tidak valid.' });
   }
 
-  if (!name?.trim() || !nipNik?.trim() || !username?.trim() || !email?.trim() || !role) {
+  if (!name?.trim() || !nipNik?.trim() || !email?.trim() || !role) {
     return res.status(400).json({ status: 'error', message: 'Data pengguna wajib diisi lengkap.' });
   }
 
@@ -208,7 +202,7 @@ const updateUser = async (req, res) => {
   const normalizedStatus = VALID_STATUSES.includes(status) ? status : 'Aktif';
   const cleanName = name.trim();
   const cleanNip = nipNik.trim();
-  const cleanUsername = username.trim();
+  const cleanUsername = username?.trim() || null;
   const cleanEmail = email.trim();
 
   try {
@@ -223,19 +217,21 @@ const updateUser = async (req, res) => {
 
     const current = currentRows[0];
 
+    const targetJurusanForDup =
+      role === 'Admin'
+        ? (jurusan !== undefined ? jurusan?.trim() || null : current.jurusan)
+        : (jurusan?.trim() || current.jurusan || 'Teknik Informatika');
+
     const [duplicates] = await pool.query(
-      `SELECT id, username, email
+      `SELECT id
        FROM pengguna
-       WHERE id <> ? AND (LOWER(username) = LOWER(?) OR LOWER(email) = LOWER(?))
+       WHERE id <> ? AND role = ? AND (nip = ? OR nik = ?) AND (jurusan <=> ?)
        LIMIT 1`,
-      [userId, cleanUsername, cleanEmail]
+      [userId, role, cleanNip, cleanNip, targetJurusanForDup]
     );
 
     if (duplicates[0]) {
-      if (duplicates[0].username?.toLowerCase() === cleanUsername.toLowerCase()) {
-        return res.status(409).json({ status: 'error', message: 'Nama pengguna sudah terdaftar.' });
-      }
-      return res.status(409).json({ status: 'error', message: 'Surel sudah terdaftar.' });
+      return res.status(409).json({ status: 'error', message: 'Kombinasi peran dan NIP/NIK sudah terdaftar.' });
     }
 
     // Preserve custom login alias (e.g. 'tu123') when nip differs from numeric nik
@@ -377,15 +373,11 @@ const importUsers = async (req, res) => {
 
   let connection;
   try {
-    const [existingRows] = await pool.query('SELECT username, email, role, nip FROM pengguna');
-    const existingUsernames = new Set(
-      existingRows.map((u) => (u.username || '').toLowerCase()).filter(Boolean)
+    const [existingRows] = await pool.query('SELECT role, nip, jurusan FROM pengguna');
+    const existingRoleNips = new Set(
+      existingRows.map((u) => `${u.role}:${u.nip}:${u.jurusan || ''}`)
     );
-    const existingEmails = new Set(existingRows.map((u) => u.email.toLowerCase()));
-    const existingRoleNips = new Set(existingRows.map((u) => `${u.role}:${u.nip}`));
 
-    const batchUsernames = new Set();
-    const batchEmails = new Set();
     const batchRoleNips = new Set();
     const errors = [];
     const validRows = [];
@@ -394,39 +386,27 @@ const importUsers = async (req, res) => {
       const rowNumber = item.rowNumber || 0;
       const cleanName = String(item.name || '').trim();
       const cleanNip = String(item.nipNik || '').trim();
-      const cleanUsername = String(item.username || '').trim();
+      const cleanUsername = item.username ? String(item.username).trim() : null;
       const cleanEmail = String(item.email || '').trim();
       const role = item.role;
 
-      if (!cleanName || !cleanNip || !cleanUsername || !cleanEmail || !VALID_ROLES.includes(role)) {
+      if (!cleanName || !cleanNip || !cleanEmail || !VALID_ROLES.includes(role)) {
         errors.push({ row: rowNumber, reason: 'Data baris tidak lengkap atau peran tidak valid.' });
         continue;
       }
-
-      if (existingUsernames.has(cleanUsername.toLowerCase()) || batchUsernames.has(cleanUsername.toLowerCase())) {
-        errors.push({ row: rowNumber, reason: 'Nama pengguna sudah terdaftar.' });
-        continue;
-      }
-
-      if (existingEmails.has(cleanEmail.toLowerCase()) || batchEmails.has(cleanEmail.toLowerCase())) {
-        errors.push({ row: rowNumber, reason: 'Surel sudah terdaftar.' });
-        continue;
-      }
-
-      const roleNipKey = `${role}:${cleanNip}`;
-      if (existingRoleNips.has(roleNipKey) || batchRoleNips.has(roleNipKey)) {
-        errors.push({ row: rowNumber, reason: 'Kombinasi peran dan NIP/NIK sudah terdaftar.' });
-        continue;
-      }
-
-      batchUsernames.add(cleanUsername.toLowerCase());
-      batchEmails.add(cleanEmail.toLowerCase());
-      batchRoleNips.add(roleNipKey);
 
       const cleanJurusan =
         role === 'Admin'
           ? (item.jurusan ? String(item.jurusan).trim() : null)
           : (JURUSAN_LIST.find((j) => j.toLowerCase() === String(item.jurusan || '').trim().toLowerCase()) || 'Teknik Informatika');
+
+      const roleNipKey = `${role}:${cleanNip}:${cleanJurusan || ''}`;
+      if (existingRoleNips.has(roleNipKey) || batchRoleNips.has(roleNipKey)) {
+        errors.push({ row: rowNumber, reason: 'Kombinasi peran, jurusan, dan NIP/NIK sudah terdaftar.' });
+        continue;
+      }
+
+      batchRoleNips.add(roleNipKey);
 
       validRows.push({
         name: cleanName,
@@ -434,6 +414,7 @@ const importUsers = async (req, res) => {
         username: cleanUsername,
         email: cleanEmail,
         role,
+        prodi: item.prodi ? String(item.prodi).trim() : null,
         jurusan: cleanJurusan,
         unit: role === 'Tata Usaha' && cleanJurusan ? `Jurusan ${cleanJurusan}` : null,
       });
@@ -450,9 +431,9 @@ const importUsers = async (req, res) => {
 
     for (const row of validRows) {
       await connection.query(
-        `INSERT INTO pengguna (role, nip, nik, username, name, email, password, jurusan, unit, status, has_competency_record)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Aktif', 0)`,
-        [row.role, row.nip, row.nip, row.username, row.name, row.email, defaultPasswordHash, row.jurusan, row.unit]
+        `INSERT INTO pengguna (role, nip, nik, username, name, email, password, jurusan, prodi, unit, status, has_competency_record)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Aktif', 0)`,
+        [row.role, row.nip, row.nip, row.username, row.name, row.email, defaultPasswordHash, row.jurusan, row.prodi, row.unit]
       );
     }
 

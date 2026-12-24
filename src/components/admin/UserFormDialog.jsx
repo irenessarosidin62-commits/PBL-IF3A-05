@@ -14,7 +14,6 @@ const UserFormDialog = ({
   const [formData, setFormData] = useState({
     name: '',
     nipNik: '',
-    username: '',
     email: '',
     password: '',
     role: '',
@@ -36,7 +35,6 @@ const UserFormDialog = ({
         setFormData({
           name: initialData.name || '',
           nipNik: initialData.nipNik || '',
-          username: initialData.username || '',
           email: initialData.email || '',
           password: '',
           role: initialData.role || '',
@@ -48,7 +46,6 @@ const UserFormDialog = ({
         setFormData({
           name: '',
           nipNik: '',
-          username: '',
           email: '',
           password: '',
           role: '',
@@ -127,14 +124,11 @@ const UserFormDialog = ({
       errs.name = ERROR_MESSAGES.NAME_REQUIRED;
     }
 
+    const isPlaceholderNoNik = mode === 'edit' && /^-(\s*\([^)]+\))?$/.test(formData.nipNik.trim());
     if (!formData.nipNik.trim()) {
       errs.nipNik = ERROR_MESSAGES.NIP_REQUIRED;
-    } else if (!/^\d+$/.test(formData.nipNik.trim())) {
+    } else if (!isPlaceholderNoNik && !/^\d+$/.test(formData.nipNik.trim())) {
       errs.nipNik = ERROR_MESSAGES.NIP_DIGITS_ONLY;
-    }
-
-    if (!formData.username.trim()) {
-      errs.username = ERROR_MESSAGES.USERNAME_REQUIRED;
     }
 
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -169,9 +163,7 @@ const UserFormDialog = ({
     try {
       await onSubmit(formData);
     } catch (err) {
-      if (err.message === ERROR_MESSAGES.USERNAME_EXISTS) {
-        setErrors((prev) => ({ ...prev, username: ERROR_MESSAGES.USERNAME_EXISTS }));
-      } else if (err.message === ERROR_MESSAGES.EMAIL_EXISTS) {
+      if (err.message === ERROR_MESSAGES.EMAIL_EXISTS) {
         setErrors((prev) => ({ ...prev, email: ERROR_MESSAGES.EMAIL_EXISTS }));
       } else {
         setErrors((prev) => ({ ...prev, general: err.message }));
@@ -190,7 +182,7 @@ const UserFormDialog = ({
     >
       <div
         ref={dialogRef}
-        className="w-full max-w-[520px] bg-white rounded-[16px] p-7 shadow-2xl relative animate-scale-up"
+        className="w-full max-w-[520px] max-h-[92vh] overflow-y-auto bg-white rounded-[16px] p-7 shadow-2xl relative animate-scale-up"
       >
         <h2 id="dialog-title" className="text-[22px] font-bold text-navy mb-5">
           {isEdit ? 'Ubah pengguna' : 'Tambah pengguna'}
@@ -225,47 +217,25 @@ const UserFormDialog = ({
             )}
           </div>
 
-          {/* 2. NIP / NIK + Nama Pengguna (2 Kolom) */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            <div>
-              <label htmlFor="field-nip" className="block text-[13px] font-semibold text-ink mb-1.5">
-                NIP / NIK
-              </label>
-              <input
-                id="field-nip"
-                type="text"
-                name="nipNik"
-                value={formData.nipNik}
-                onChange={handleChange}
-                placeholder={isEdit ? '' : 'Masukkan NIP / NIK'}
-                className={`w-full h-[44px] px-3.5 bg-white border rounded-[10px] text-[14px] text-ink transition-shadow focus:outline-none focus:border-royal-blue focus:ring-[3px] focus:ring-focus-ring ${
-                  errors.nipNik ? 'border-danger' : 'border-line'
-                }`}
-              />
-              {errors.nipNik && (
-                <p className="text-danger text-[12px] mt-1 font-medium">{errors.nipNik}</p>
-              )}
-            </div>
-
-            <div>
-              <label htmlFor="field-username" className="block text-[13px] font-semibold text-ink mb-1.5">
-                Nama pengguna
-              </label>
-              <input
-                id="field-username"
-                type="text"
-                name="username"
-                value={formData.username}
-                onChange={handleChange}
-                placeholder={isEdit ? '' : 'Contoh: nadya.s'}
-                className={`w-full h-[44px] px-3.5 bg-white border rounded-[10px] text-[14px] text-ink transition-shadow focus:outline-none focus:border-royal-blue focus:ring-[3px] focus:ring-focus-ring ${
-                  errors.username ? 'border-danger' : 'border-line'
-                }`}
-              />
-              {errors.username && (
-                <p className="text-danger text-[12px] mt-1 font-medium">{errors.username}</p>
-              )}
-            </div>
+          {/* 2. NIP / NIK */}
+          <div>
+            <label htmlFor="field-nip" className="block text-[13px] font-semibold text-ink mb-1.5">
+              NIP / NIK
+            </label>
+            <input
+              id="field-nip"
+              type="text"
+              name="nipNik"
+              value={formData.nipNik}
+              onChange={handleChange}
+              placeholder={isEdit ? '' : 'Masukkan NIP / NIK'}
+              className={`w-full h-[44px] px-3.5 bg-white border rounded-[10px] text-[14px] text-ink transition-shadow focus:outline-none focus:border-royal-blue focus:ring-[3px] focus:ring-focus-ring ${
+                errors.nipNik ? 'border-danger' : 'border-line'
+              }`}
+            />
+            {errors.nipNik && (
+              <p className="text-danger text-[12px] mt-1 font-medium">{errors.nipNik}</p>
+            )}
           </div>
 
           {/* 3. Surel */}

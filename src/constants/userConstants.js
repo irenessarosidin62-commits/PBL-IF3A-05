@@ -37,8 +37,6 @@ export const ERROR_MESSAGES = {
   NAME_REQUIRED: 'Nama lengkap wajib diisi.',
   NIP_REQUIRED: 'NIP / NIK wajib diisi.',
   NIP_DIGITS_ONLY: 'NIP / NIK hanya boleh berisi angka.',
-  USERNAME_REQUIRED: 'Nama pengguna wajib diisi.',
-  USERNAME_EXISTS: 'Nama pengguna sudah terdaftar.',
   EMAIL_REQUIRED: 'Surel wajib diisi.',
   EMAIL_INVALID: 'Format surel salah.',
   EMAIL_EXISTS: 'Surel sudah terdaftar.',

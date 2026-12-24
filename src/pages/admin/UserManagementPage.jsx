@@ -8,6 +8,8 @@ import UserDeleteDialog from '../../components/admin/UserDeleteDialog';
 import UserConflictDialog from '../../components/admin/UserConflictDialog';
 import UserImportDialog from '../../components/admin/UserImportDialog';
 import Toast from '../../components/common/Toast';
+import PageHeader from '../../components/common/PageHeader';
+import { ImporExcelButton, EksporExcelButton } from '../../components/common/ExcelButton';
 import {
   fetchUsers,
   createUser,
@@ -193,43 +195,32 @@ const UserManagementPage = () => {
       <AdminNavbar />
 
       {/* 2. Main Content Area */}
-      <main className="flex-1 w-full max-w-[1120px] mx-auto px-6 sm:px-10 pt-8 pb-14">
+      <main className="flex-1 w-full max-w-[1360px] mx-auto px-4 sm:px-8 pt-8 pb-14 animate-page-enter">
         {/* Page Title & Action Buttons Row */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
-          <div>
-            <h2 className="text-[28px] sm:text-[30px] font-bold text-navy leading-[1.2]">
-              Data pengguna
-            </h2>
-            <p className="text-[15px] text-slate mt-1 font-normal">
-              Kelola akun pengguna SIAP-PBM
-            </p>
-          </div>
-
-          {/* Action Buttons: Impor Excel, Ekspor data, + Tambah pengguna */}
-          <div className="flex flex-wrap items-center gap-3">
-            <button
-              type="button"
-              onClick={() => setIsImportDialogOpen(true)}
-              className="h-[44px] px-5 bg-amber hover:bg-[#FFBA3D] text-amber-ink font-bold text-[14px] rounded-[10px] transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-amber"
-            >
-              Impor Excel
-            </button>
-            <button
-              type="button"
-              onClick={handleExport}
-              className="h-[44px] px-5 bg-amber hover:bg-[#FFBA3D] text-amber-ink font-bold text-[14px] rounded-[10px] transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-amber"
-            >
-              Ekspor data
-            </button>
-            <button
-              type="button"
-              onClick={handleOpenAdd}
-              className="h-[44px] px-5 bg-royal-blue hover:bg-[#153eb5] text-white font-bold text-[14px] rounded-[10px] transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-royal-blue"
-            >
-              + Tambah pengguna
-            </button>
-          </div>
-        </div>
+        <PageHeader
+          title="Data pengguna"
+          subtitle="Kelola akun, peran, dan status pengguna SIAP-PBM."
+          className="mb-8"
+          actions={
+            <>
+              <ImporExcelButton
+                size="lg"
+                onClick={() => setIsImportDialogOpen(true)}
+              />
+              <EksporExcelButton
+                size="lg"
+                onClick={handleExport}
+              />
+              <button
+                type="button"
+                onClick={handleOpenAdd}
+                className="h-[44px] px-5 bg-royal-blue hover:bg-[#153eb5] text-white font-bold text-[14px] rounded-[10px] transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-royal-blue"
+              >
+                + Tambah pengguna
+              </button>
+            </>
+          }
+        />
 
         {/* 3. Search & Filter Bar */}
         <UserFilterBar

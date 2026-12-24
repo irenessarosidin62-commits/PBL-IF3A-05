@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { LogOut } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import NavbarProfileButton from '../common/NavbarProfileButton';
+import { getUserInitials } from '../../utils/userDisplay';
 import logo from '../../assets/logo.png';
 
 const AdminNavbar = () => {
@@ -33,20 +35,11 @@ const AdminNavbar = () => {
     };
   }, [isOpen]);
 
-  const initials = user?.name
-    ? user.name.toLowerCase() === 'admin'
-      ? 'AD'
-      : user.name
-          .split(' ')
-          .map((n) => n[0])
-          .slice(0, 2)
-          .join('')
-          .toUpperCase()
-    : 'AD';
+  const initials = getUserInitials(user?.name || 'Admin', 'AD');
 
   return (
     <header className="w-full bg-navy text-white">
-      <div className="max-w-[1120px] mx-auto h-[74px] px-6 sm:px-10 flex items-center justify-between">
+      <div className="max-w-[1360px] mx-auto h-[74px] px-4 sm:px-8 flex items-center justify-between">
         {/* Brand Left */}
         <div className="flex items-center gap-3.5">
           <img
@@ -66,25 +59,16 @@ const AdminNavbar = () => {
 
         {/* Profile Pill Right */}
         <div className="relative" ref={dropdownRef}>
-          <button
-            type="button"
+          <NavbarProfileButton
+            initials={initials}
+            isOpen={isOpen}
             onClick={() => setIsOpen(!isOpen)}
-            className="flex items-center gap-2.5 bg-white/10 hover:bg-white/15 border border-white/15 pl-1.5 pr-4 py-1.5 rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-royal-blue focus:ring-offset-2 focus:ring-offset-navy cursor-pointer"
-            aria-expanded={isOpen}
-            aria-haspopup="true"
-          >
-            <div className="w-7 h-7 rounded-full bg-amber text-amber-ink font-bold text-xs flex items-center justify-center">
-              {initials}
-            </div>
-            <span className="text-[14px] font-semibold text-white">
-              Profil Saya
-            </span>
-          </button>
+          />
 
           {/* Profile Popover Card */}
           {isOpen && (
             <div
-              className="absolute right-0 mt-2.5 w-64 bg-white border border-line rounded-[14px] p-5 shadow-xl z-50 animate-fade-in"
+              className="absolute right-0 mt-2.5 w-64 bg-white border border-line rounded-[14px] p-5 shadow-xl z-50 animate-scale-up origin-top-right"
               role="menu"
             >
               <div className="mb-3">
