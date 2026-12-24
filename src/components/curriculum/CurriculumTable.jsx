@@ -158,6 +158,11 @@ const CurriculumTable = ({
                           {course.description}
                         </p>
                       )}
+                      {Array.isArray(course.equivalentProdis) && course.equivalentProdis.length > 0 && (
+                        <p className="text-[11.5px] font-medium text-[#1B4FD8] mt-0.5">
+                          Sama dengan: {course.equivalentProdis.join(', ')}
+                        </p>
+                      )}
                     </td>
 
                     {/* Semester */}

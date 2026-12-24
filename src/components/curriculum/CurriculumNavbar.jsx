@@ -1,15 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { LogOut } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import NavbarProfileButton from '../common/NavbarProfileButton';
+import { getUserInitials } from '../../utils/userDisplay';
 import logo from '../../assets/logo.png';
-
-const getInitials = (name) => {
-  if (!name || typeof name !== 'string') return '??';
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return '??';
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-};
 
 const CurriculumNavbar = () => {
   const { user, logout } = useAuth();
@@ -19,8 +13,8 @@ const CurriculumNavbar = () => {
   const userName = user?.name || 'Irenessa Rosidin';
   const userNik = user?.nik || user?.nip || '213452';
   const userRole = user?.role === 'KPS' || !user ? 'Kepala Program Studi' : user.role;
-  const userProdi = user?.prodi || 'Teknik Informatika';
-  const userInitials = getInitials(userName);
+  const userProdi = user?.prodi || (user?.jurusan ? `Jurusan ${user.jurusan}` : 'Teknik Informatika');
+  const userInitials = getUserInitials(userName, 'KP');
 
   // Close when clicking outside or pressing Escape
   useEffect(() => {
@@ -69,26 +63,16 @@ const CurriculumNavbar = () => {
 
         {/* Profile Pill Right */}
         <div className="relative" ref={dropdownRef}>
-          <button
-            type="button"
+          <NavbarProfileButton
+            initials={userInitials}
+            isOpen={isOpen}
             onClick={() => setIsOpen(!isOpen)}
-            className="flex items-center gap-2.5 bg-white/10 hover:bg-white/15 border border-white/15 pl-1.5 pr-4 py-1.5 rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-[#1B4FD8] focus:ring-offset-2 focus:ring-offset-[#0A2352] cursor-pointer"
-            aria-expanded={isOpen}
-            aria-haspopup="true"
-            title="Menu Profil"
-          >
-            <div className="w-7 h-7 rounded-full bg-[#FFA800] text-[#0A2352] font-extrabold text-xs flex items-center justify-center">
-              {userInitials}
-            </div>
-            <span className="text-[14px] font-semibold text-white">
-              Profil Saya
-            </span>
-          </button>
+          />
 
           {/* Profile Popover Card */}
           {isOpen && (
             <div
-              className="absolute right-0 mt-2.5 w-72 bg-white border border-[#CBD5E1] rounded-[14px] p-5 shadow-xl z-50 animate-fade-in text-[#0F1B33]"
+              className="absolute right-0 mt-2.5 w-72 bg-white border border-[#CBD5E1] rounded-[14px] p-5 shadow-xl z-50 animate-scale-up origin-top-right text-[#0F1B33]"
               role="menu"
             >
               <div className="flex items-center gap-3 pb-3 border-b border-gray-100">
@@ -115,11 +99,11 @@ const CurriculumNavbar = () => {
                 <button
                   type="button"
                   onClick={logout}
-                  className="w-full flex items-center justify-center gap-2 bg-[#FEE2E2] hover:bg-[#FECDCA] text-red-600 font-semibold py-2.5 px-4 rounded-[10px] text-[13px] transition-colors focus:outline-none focus:ring-2 focus:ring-red-400 cursor-pointer"
+                  className="w-full flex items-center justify-center gap-2 bg-[#FEE4E2] hover:bg-[#FECDCA] text-danger font-semibold py-2.5 px-4 rounded-[10px] text-[14px] transition-colors focus:outline-none focus:ring-2 focus:ring-danger cursor-pointer"
                   role="menuitem"
                 >
-                  <LogOut size={15} strokeWidth={2.2} />
-                  <span>Keluar dari Akun</span>
+                  <LogOut size={16} strokeWidth={2.2} />
+                  <span>Keluar</span>
                 </button>
               </div>
             </div>

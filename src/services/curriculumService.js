@@ -1,54 +1,74 @@
 import * as XLSX from 'xlsx';
+import { apiRequest } from './apiClient';
+import { TI_ALL_COURSES } from '../constants/tiCoursesCatalog';
 
-const STORAGE_KEY = 'siap_pbm_curriculum';
+const STORAGE_KEY = 'siap_pbm_curriculum_v2_ti';
+const MIGRATED_KEY = 'siap_pbm_curriculum_migrated_v1';
+const KPS_OPTS = { roleLabel: 'KPS' };
 
-export const COURSE_DESCRIPTIONS = {
-  'IF318': 'Mata kuliah ini membahas konsep dasar probabilitas, statistika deskriptif, inferensial, serta penerapannya dalam analisis data komputasi.',
-  'PK31F': 'Mata kuliah ini membentuk wawasan kebangsaan, integritas, dan kesadaran hak dan kewajiban warga negara dalam konteks profesional TI.',
-  'IF314': 'Mata kuliah berbasis proyek tim untuk mengembangkan produk perangkat lunak menggunakan metodologi Scrum dan prinsip Agile.',
-  'IF317': 'Mata kuliah ini mempelajari prinsip desain antarmuka pengguna (UI), pengalaman pengguna (UX), evaluasi heuristik, dan pengujian kegunaan.',
-  'IF315': 'Mata kuliah ini mendalami arsitektur perangkat lunak lanjutan, pola desain, pengujian otomatis, dan DevOps.',
-  'IF316': 'Mata kuliah ini membahas konsep dan praktik pengembangan aplikasi web modern dengan menggunakan framework.'
-};
+export const COURSE_DESCRIPTIONS = Object.fromEntries(
+  TI_ALL_COURSES.map((c) => [c.code, c.description])
+);
 
-export const INITIAL_COURSES = [
-  { id: 1, code: 'IF318', name: 'Statistika', semester: 3, sks: 2, sesiTeori: 14, sesiPraktik: 14, peserta: 90, prodi: 'Teknik Informatika', academicYear: '2026/2027', description: COURSE_DESCRIPTIONS['IF318'] },
-  { id: 2, code: 'PK31F', name: 'Pendidikan Kewarganegaraan', semester: 3, sks: 5, sesiTeori: 14, sesiPraktik: 14, peserta: 90, prodi: 'Teknik Informatika', academicYear: '2026/2027', description: COURSE_DESCRIPTIONS['PK31F'] },
-  { id: 3, code: 'IF314', name: 'Proyek Inovasi Agile', semester: 1, sks: 6, sesiTeori: 14, sesiPraktik: 14, peserta: 90, prodi: 'Teknik Informatika', academicYear: '2026/2027', description: COURSE_DESCRIPTIONS['IF314'] },
-  { id: 4, code: 'IF317', name: 'Interaksi Manusia Komputer', semester: 1, sks: 4, sesiTeori: 14, sesiPraktik: 14, peserta: 100, prodi: 'Teknik Informatika', academicYear: '2026/2027', description: COURSE_DESCRIPTIONS['IF317'] },
-  { id: 5, code: 'IF315', name: 'Rekayasa Perangkat Lunak Lanjut', semester: 3, sks: 3, sesiTeori: 14, sesiPraktik: 14, peserta: 100, prodi: 'Teknik Informatika', academicYear: '2026/2027', description: COURSE_DESCRIPTIONS['IF315'] },
-  { id: 6, code: 'IF316', name: 'Mata Kuliah Pilihan Web', semester: 3, sks: 2, sesiTeori: 14, sesiPraktik: 14, peserta: 90, prodi: 'Teknik Informatika', academicYear: '2026/2027', description: COURSE_DESCRIPTIONS['IF316'] }
-];
+const INITIAL_KEY_SET = new Set(
+  TI_ALL_COURSES.map(
+    (c) =>
+      `${String(c.prodi || '').toLowerCase()}::${Number(c.semester)}::${String(c.code || '').toUpperCase()}::${String(c.name || '').trim().toLowerCase()}`
+  )
+);
 
-export const getStoredCurriculum = () => {
+/**
+ * Mengambil data tambahan/custom yang hanya tersimpan di localStorage browser (bukan bawaan 343 MK awal),
+ * lalu memindahkannya ke MySQL via /api/kps/curriculum/migrate-local tanpa duplikat dan tanpa menghapus data lama.
+ */
+export const getLocalStorageOnlyCourses = () => {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(INITIAL_COURSES));
-      return [...INITIAL_COURSES];
-    }
+    if (!raw) return [];
     const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed) || parsed.length === 0) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(INITIAL_COURSES));
-      return [...INITIAL_COURSES];
-    }
-    return parsed.map((c) => ({
-      ...c,
-      code: c.code === 'PKJIF' ? 'PK31F' : c.code,
-      description: COURSE_DESCRIPTIONS[c.code] || c.description || 'Mata kuliah kurikulum program studi.',
-      semester: Number(c.semester) || 1,
-      sks: Number(c.sks) || 2,
-      sesiTeori: Number(c.sesiTeori) || 14,
-      sesiPraktik: Number(c.sesiPraktik) || 14,
-      peserta: Number(c.peserta) || (c.code === 'IF317' || c.code === 'IF315' ? 100 : 90)
-    }));
+    if (!Array.isArray(parsed) || parsed.length === 0) return [];
+    return parsed.filter((c) => {
+      const key = `${String(c.prodi || '').toLowerCase()}::${Number(c.semester)}::${String(c.code || '').toUpperCase()}::${String(c.name || '').trim().toLowerCase()}`;
+      return !INITIAL_KEY_SET.has(key);
+    });
   } catch {
-    return [...INITIAL_COURSES];
+    return [];
   }
 };
 
-export const saveCurriculum = (courses) => {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(courses));
+export const migrateLocalCurriculumIfNeeded = async () => {
+  try {
+    if (localStorage.getItem(MIGRATED_KEY) === 'done') {
+      return { insertedCount: 0, skippedDuplicatesCount: 0 };
+    }
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) {
+      localStorage.setItem(MIGRATED_KEY, 'done');
+      return { insertedCount: 0, skippedDuplicatesCount: 0 };
+    }
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed) || parsed.length === 0) {
+      localStorage.setItem(MIGRATED_KEY, 'done');
+      return { insertedCount: 0, skippedDuplicatesCount: 0 };
+    }
+
+    const res = await apiRequest(
+      '/api/kps/curriculum/migrate-local',
+      {
+        method: 'POST',
+        body: JSON.stringify({ courses: parsed }),
+      },
+      KPS_OPTS
+    );
+
+    localStorage.setItem(MIGRATED_KEY, 'done');
+    return {
+      insertedCount: res.insertedCount || 0,
+      skippedDuplicatesCount: res.skippedDuplicatesCount || 0,
+    };
+  } catch {
+    return { insertedCount: 0, skippedDuplicatesCount: 0 };
+  }
 };
 
 export const fetchCurriculum = async ({
@@ -56,181 +76,80 @@ export const fetchCurriculum = async ({
   semester = 'Ganjil',
   cardSemester = 'Semua Semester',
   prodi = null,
-  academicYear = '2026/2027'
+  academicYear = '2026/2027',
 } = {}) => {
-  return new Promise((resolve) => {
-    setTimeout(() => {
-      let list = getStoredCurriculum();
+  const params = new URLSearchParams();
+  if (search && search.trim()) params.set('search', search.trim());
+  if (semester) params.set('semester', semester);
+  if (cardSemester) params.set('cardSemester', cardSemester);
+  if (prodi) params.set('prodi', prodi);
+  if (academicYear) params.set('academicYear', academicYear);
 
-      // Search filter (Code or Name)
-      if (search && search.trim() !== '') {
-        const query = search.trim().toLowerCase();
-        list = list.filter(
-          (c) =>
-            (c.code && c.code.toLowerCase().includes(query)) ||
-            (c.name && c.name.toLowerCase().includes(query))
-        );
-      }
+  const data = await apiRequest(
+    `/api/kps/curriculum?${params.toString()}`,
+    {},
+    KPS_OPTS
+  );
+  return data.courses || [];
+};
 
-      // Top Header Semester filter (Ganjil / Genap)
-      if (semester && semester !== 'Semua Semester') {
-        if (semester === 'Ganjil') {
-          list = list.filter((c) => Number(c.semester) % 2 !== 0);
-        } else if (semester === 'Genap') {
-          list = list.filter((c) => Number(c.semester) % 2 === 0);
-        }
-      }
+export const fetchEquivalenceCandidates = async ({
+  excludeProdi = '',
+  academicYear = '2026/2027',
+} = {}) => {
+  const params = new URLSearchParams();
+  if (excludeProdi) params.set('excludeProdi', excludeProdi);
+  if (academicYear) params.set('academicYear', academicYear);
 
-      // Card Semester filter (Semua Semester, 1, 2, 3...)
-      if (cardSemester && cardSemester !== 'Semua Semester') {
-        list = list.filter((c) => String(c.semester) === String(cardSemester));
-      }
-
-      // Academic year filter
-      if (academicYear) {
-        list = list.filter((c) => !c.academicYear || c.academicYear === academicYear);
-      }
-
-      // Prodi filter
-      if (prodi && prodi !== 'Semua Prodi') {
-        list = list.filter(
-          (c) => !c.prodi || c.prodi.toLowerCase() === prodi.toLowerCase()
-        );
-      }
-
-      resolve(list);
-    }, 150);
-  });
+  const data = await apiRequest(
+    `/api/kps/curriculum/equivalence-candidates?${params.toString()}`,
+    {},
+    KPS_OPTS
+  );
+  return data.candidates || [];
 };
 
 export const createCourse = async (courseData) => {
-  return new Promise((resolve, reject) => {
-    setTimeout(() => {
-      const list = getStoredCurriculum();
-      const codeTrimmed = courseData.code?.trim().toUpperCase();
-
-      if (!codeTrimmed) {
-        return reject(new Error('Kode mata kuliah wajib diisi.'));
-      }
-      if (!courseData.name?.trim()) {
-        return reject(new Error('Nama mata kuliah wajib diisi.'));
-      }
-
-      // Check unique code
-      const exists = list.some(
-        (c) => c.code.toUpperCase() === codeTrimmed
-      );
-      if (exists) {
-        return reject(new Error(`Kode mata kuliah "${codeTrimmed}" sudah terdaftar.`));
-      }
-
-      const newId = list.length > 0 ? Math.max(...list.map((c) => c.id || 0)) + 1 : 1;
-      const newCourse = {
-        id: newId,
-        code: codeTrimmed,
-        name: courseData.name.trim(),
-        description: courseData.description ? courseData.description.trim() : '',
-        semester: Number(courseData.semester) || 1,
-        sks: Number(courseData.sks) || 2,
-        sesiTeori: Number(courseData.sesiTeori) || 14,
-        sesiPraktik: Number(courseData.sesiPraktik) || 14,
-        teoriLuring: Number(courseData.teoriLuring) ?? 14,
-        teoriDaring: Number(courseData.teoriDaring) ?? 0,
-        praktikLuring: Number(courseData.praktikLuring) ?? 14,
-        praktikDaring: Number(courseData.praktikDaring) ?? 0,
-        peserta: Number(courseData.peserta) || 90,
-        kelasTeoriLuring: Number(courseData.kelasTeoriLuring) || 3,
-        kelasPraktikLuring: Number(courseData.kelasPraktikLuring) || 3,
-        peralatan: courseData.peralatan ? courseData.peralatan.trim() : '',
-        prodi: courseData.prodi || 'Teknik Informatika',
-        academicYear: courseData.academicYear || '2026/2027'
-      };
-
-      const updated = [...list, newCourse];
-      saveCurriculum(updated);
-      resolve(newCourse);
-    }, 200);
-  });
+  const data = await apiRequest(
+    '/api/kps/curriculum',
+    {
+      method: 'POST',
+      body: JSON.stringify(courseData),
+    },
+    KPS_OPTS
+  );
+  return data.course;
 };
 
 export const updateCourse = async (id, courseData) => {
-  return new Promise((resolve, reject) => {
-    setTimeout(() => {
-      const list = getStoredCurriculum();
-      const index = list.findIndex((c) => c.id === Number(id));
-
-      if (index === -1) {
-        return reject(new Error('Mata kuliah tidak ditemukan.'));
-      }
-
-      const codeTrimmed = courseData.code?.trim().toUpperCase();
-      if (!codeTrimmed) {
-        return reject(new Error('Kode mata kuliah wajib diisi.'));
-      }
-      if (!courseData.name?.trim()) {
-        return reject(new Error('Nama mata kuliah wajib diisi.'));
-      }
-
-      // Check duplicate code against other courses
-      const duplicate = list.some(
-        (c) => c.id !== Number(id) && c.code.toUpperCase() === codeTrimmed
-      );
-      if (duplicate) {
-        return reject(new Error(`Kode mata kuliah "${codeTrimmed}" sudah digunakan oleh mata kuliah lain.`));
-      }
-
-      const updatedCourse = {
-        ...list[index],
-        code: codeTrimmed,
-        name: courseData.name.trim(),
-        description: courseData.description !== undefined ? courseData.description.trim() : (list[index].description || ''),
-        semester: courseData.semester !== undefined ? Number(courseData.semester) : list[index].semester,
-        sks: courseData.sks !== undefined ? Number(courseData.sks) : list[index].sks,
-        sesiTeori: courseData.sesiTeori !== undefined ? Number(courseData.sesiTeori) : (list[index].sesiTeori ?? 14),
-        sesiPraktik: courseData.sesiPraktik !== undefined ? Number(courseData.sesiPraktik) : (list[index].sesiPraktik ?? 14),
-        teoriLuring: courseData.teoriLuring !== undefined ? Number(courseData.teoriLuring) : (list[index].teoriLuring ?? 14),
-        teoriDaring: courseData.teoriDaring !== undefined ? Number(courseData.teoriDaring) : (list[index].teoriDaring ?? 0),
-        praktikLuring: courseData.praktikLuring !== undefined ? Number(courseData.praktikLuring) : (list[index].praktikLuring ?? 14),
-        praktikDaring: courseData.praktikDaring !== undefined ? Number(courseData.praktikDaring) : (list[index].praktikDaring ?? 0),
-        peserta: courseData.peserta !== undefined ? Number(courseData.peserta) : (list[index].peserta ?? 90),
-        kelasTeoriLuring: courseData.kelasTeoriLuring !== undefined ? Number(courseData.kelasTeoriLuring) : (list[index].kelasTeoriLuring ?? 3),
-        kelasPraktikLuring: courseData.kelasPraktikLuring !== undefined ? Number(courseData.kelasPraktikLuring) : (list[index].kelasPraktikLuring ?? 3),
-        peralatan: courseData.peralatan !== undefined ? courseData.peralatan.trim() : (list[index].peralatan || ''),
-        prodi: courseData.prodi || list[index].prodi || 'Teknik Informatika',
-        academicYear: courseData.academicYear || list[index].academicYear || '2026/2027'
-      };
-
-      list[index] = updatedCourse;
-      saveCurriculum(list);
-      resolve(updatedCourse);
-    }, 200);
-  });
+  const data = await apiRequest(
+    `/api/kps/curriculum/${id}`,
+    {
+      method: 'PUT',
+      body: JSON.stringify(courseData),
+    },
+    KPS_OPTS
+  );
+  return data.course;
 };
 
 export const deleteCourse = async (id) => {
-  return new Promise((resolve, reject) => {
-    setTimeout(() => {
-      const list = getStoredCurriculum();
-      const exists = list.some((c) => c.id === Number(id));
-
-      if (!exists) {
-        return reject(new Error('Mata kuliah tidak ditemukan.'));
-      }
-
-      const updated = list.filter((c) => c.id !== Number(id));
-      saveCurriculum(updated);
-      resolve({ success: true, id: Number(id) });
-    }, 200);
-  });
+  return apiRequest(
+    `/api/kps/curriculum/${id}`,
+    {
+      method: 'DELETE',
+    },
+    KPS_OPTS
+  );
 };
 
 export const downloadCurriculumTemplate = () => {
   const headers = ['Kode', 'Mata Kuliah', 'Semester', 'SKS', 'Sesi Teori', 'Sesi Praktik', 'Peserta'];
   const sampleRows = [
-    ['IF318', 'Statistika', 3, 2, 14, 14, 90],
-    ['PK31F', 'Pendidikan Kewarganegaraan', 3, 5, 14, 14, 90],
-    ['IF314', 'Proyek Inovasi Agile', 3, 6, 14, 14, 90],
-    ['IF317', 'Interaksi Manusia Komputer', 1, 4, 14, 14, 100]
+    ['IF101', 'Pengantar Proyek Perangkat Lunak', 1, 2, 0, 2, 90],
+    ['IF102', 'Pengantar Teknologi Informasi', 1, 3, 2, 1, 90],
+    ['IF103', 'Dasar Pemrograman Web', 1, 3, 2, 1, 90],
+    ['IF104', 'Dasar Pemrograman', 1, 4, 2, 2, 90],
   ];
 
   const wsData = [headers, ...sampleRows];
@@ -243,7 +162,7 @@ export const downloadCurriculumTemplate = () => {
     { wch: 10 },
     { wch: 12 },
     { wch: 12 },
-    { wch: 12 }
+    { wch: 12 },
   ];
 
   const wb = XLSX.utils.book_new();
@@ -251,11 +170,11 @@ export const downloadCurriculumTemplate = () => {
   XLSX.writeFile(wb, 'templat_kurikulum_siap_pbm.xlsx');
 };
 
-export const importCurriculumFromExcel = async (file, defaultProdi = 'Teknik Informatika') => {
+export const importCurriculumFromExcel = async (file, defaultProdi = 'D3 Teknik Informatika') => {
   return new Promise((resolve) => {
     const reader = new FileReader();
 
-    reader.onload = (e) => {
+    reader.onload = async (e) => {
       try {
         const data = new Uint8Array(e.target.result);
         const workbook = XLSX.read(data, { type: 'array' });
@@ -266,7 +185,7 @@ export const importCurriculumFromExcel = async (file, defaultProdi = 'Teknik Inf
         if (!json || json.length < 2) {
           return resolve({
             success: false,
-            errors: [{ row: 1, reason: 'File Excel kosong atau tidak memiliki baris data.' }]
+            errors: [{ row: 1, reason: 'File Excel kosong atau tidak memiliki baris data.' }],
           });
         }
 
@@ -285,101 +204,54 @@ export const importCurriculumFromExcel = async (file, defaultProdi = 'Teknik Inf
             errors: [
               {
                 row: 1,
-                reason: 'Format kolom salah. Kolom harus berisi minimal: Kode, Mata Kuliah, Semester, SKS.'
-              }
-            ]
+                reason: 'Format kolom salah. Kolom harus berisi minimal: Kode, Mata Kuliah, Semester, SKS.',
+              },
+            ],
           });
         }
 
-        const existingCourses = getStoredCurriculum();
-        const existingCodes = new Set(existingCourses.map((c) => c.code.toUpperCase()));
-
-        const fileCodes = new Set();
-        const errors = [];
-        const validRows = [];
-
-        for (let i = 1; i < json.length; i++) {
+        const rowsPayload = [];
+        for (let i = 1; i < json.length; i += 1) {
           const row = json[i];
-          const rowNumber = i + 1;
-
-          // Skip completely blank rows
           if (!row || row.length === 0 || row.every((cell) => cell === undefined || cell === '')) {
             continue;
           }
-
-          const rawCode = row[codeIdx] !== undefined ? String(row[codeIdx]).trim().toUpperCase() : '';
-          const rawName = row[nameIdx] !== undefined ? String(row[nameIdx]).trim() : '';
-          const rawSem = row[semIdx] !== undefined ? String(row[semIdx]).trim() : '';
-          const rawSks = row[sksIdx] !== undefined ? String(row[sksIdx]).trim() : '';
-          const rawTeori = teoriIdx !== -1 && row[teoriIdx] !== undefined ? String(row[teoriIdx]).trim() : '14';
-          const rawPraktik = praktikIdx !== -1 && row[praktikIdx] !== undefined ? String(row[praktikIdx]).trim() : '14';
-          const rawPeserta = pesertaIdx !== -1 && row[pesertaIdx] !== undefined ? String(row[pesertaIdx]).trim() : '90';
-
-          if (!rawCode) {
-            errors.push({ row: rowNumber, reason: 'Kode mata kuliah wajib diisi.' });
-            continue;
-          }
-
-          if (fileCodes.has(rawCode)) {
-            errors.push({ row: rowNumber, reason: `Kode mata kuliah "${rawCode}" duplikat dalam file.` });
-            continue;
-          }
-
-          if (existingCodes.has(rawCode)) {
-            errors.push({ row: rowNumber, reason: `Kode mata kuliah "${rawCode}" sudah terdaftar di sistem.` });
-            continue;
-          }
-
-          if (!rawName) {
-            errors.push({ row: rowNumber, reason: 'Nama mata kuliah wajib diisi.' });
-            continue;
-          }
-
-          const semNumber = Number(rawSem);
-          if (!rawSem || isNaN(semNumber) || semNumber < 1 || semNumber > 8) {
-            errors.push({ row: rowNumber, reason: 'Semester harus berupa angka antara 1 sampai 8.' });
-            continue;
-          }
-
-          const sksNumber = Number(rawSks);
-          if (!rawSks || isNaN(sksNumber) || sksNumber < 1 || sksNumber > 10) {
-            errors.push({ row: rowNumber, reason: 'SKS harus berupa angka antara 1 sampai 10.' });
-            continue;
-          }
-
-          fileCodes.add(rawCode);
-          validRows.push({
-            code: rawCode,
-            name: rawName,
-            semester: semNumber,
-            sks: sksNumber,
-            sesiTeori: Number(rawTeori) || 14,
-            sesiPraktik: Number(rawPraktik) || 14,
-            peserta: Number(rawPeserta) || 90,
+          rowsPayload.push({
+            rowNumber: i + 1,
+            code: row[codeIdx] !== undefined ? String(row[codeIdx]).trim().toUpperCase() : '',
+            name: row[nameIdx] !== undefined ? String(row[nameIdx]).trim() : '',
+            semester: row[semIdx] !== undefined ? Number(row[semIdx]) : NaN,
+            sks: row[sksIdx] !== undefined ? Number(row[sksIdx]) : NaN,
+            sesiTeori: teoriIdx !== -1 && row[teoriIdx] !== undefined ? Number(row[teoriIdx]) || 14 : 14,
+            sesiPraktik: praktikIdx !== -1 && row[praktikIdx] !== undefined ? Number(row[praktikIdx]) || 14 : 14,
+            peserta: pesertaIdx !== -1 && row[pesertaIdx] !== undefined ? Number(row[pesertaIdx]) || 90 : 90,
             prodi: defaultProdi,
-            academicYear: '2026/2027'
+            academicYear: '2026/2027',
           });
         }
 
-        // All-or-nothing: if any errors occurred, do not save any rows
-        if (errors.length > 0) {
-          return resolve({ success: false, errors });
+        try {
+          const res = await apiRequest(
+            '/api/kps/curriculum/import',
+            {
+              method: 'POST',
+              body: JSON.stringify({ courses: rowsPayload }),
+            },
+            KPS_OPTS
+          );
+          return resolve({ success: true, count: res.count || rowsPayload.length });
+        } catch (apiErr) {
+          return resolve({
+            success: false,
+            errors: apiErr?.data?.errors || [
+              { row: 1, reason: apiErr.message || 'Gagal mengimpor data ke server.' },
+            ],
+          });
         }
-
-        let currentId = existingCourses.length > 0 ? Math.max(...existingCourses.map((c) => c.id || 0)) + 1 : 1;
-        const newCoursesWithId = validRows.map((item) => ({
-          ...item,
-          id: currentId++
-        }));
-
-        const updated = [...existingCourses, ...newCoursesWithId];
-        saveCurriculum(updated);
-
-        return resolve({ success: true, count: validRows.length });
       } catch {
         return resolve({
           success: false,
-          errors: [{ row: 1, reason: 'Gagal membaca berkas Excel. Pastikan format berkas valid (.xlsx).' }]
+          errors: [{ row: 1, reason: 'Gagal membaca berkas Excel. Pastikan format berkas valid (.xlsx).' }],
         });
       }
     };
@@ -387,7 +259,7 @@ export const importCurriculumFromExcel = async (file, defaultProdi = 'Teknik Inf
     reader.onerror = () => {
       resolve({
         success: false,
-        errors: [{ row: 1, reason: 'Terjadi kesalahan saat membaca berkas.' }]
+        errors: [{ row: 1, reason: 'Terjadi kesalahan saat membaca berkas.' }],
       });
     };
 

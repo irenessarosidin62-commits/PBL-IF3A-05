@@ -79,6 +79,22 @@ const CurriculumDetailDialog = ({
                 </span>
               </div>
             )}
+
+            {Array.isArray(course.equivalentCourses) && course.equivalentCourses.length > 0 && (
+              <div className="grid grid-cols-3 gap-2 pt-2 border-t border-gray-200/60">
+                <span className="font-semibold text-[#51607A]">Sama dengan prodi lain</span>
+                <div className="col-span-2 flex flex-wrap gap-1.5">
+                  {course.equivalentCourses.map((eq, idx) => (
+                    <span
+                      key={idx}
+                      className="inline-flex px-2.5 py-0.5 rounded-full bg-[#E8EEFC] text-[#0A2352] text-[12px] font-semibold"
+                    >
+                      {eq.prodi} ({eq.code} - {eq.name})
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Section 2: Rencana Sesi */}

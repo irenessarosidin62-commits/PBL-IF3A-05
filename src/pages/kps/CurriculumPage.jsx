@@ -9,41 +9,54 @@ import CurriculumImportDialog from '../../components/curriculum/CurriculumImport
 import CurriculumFormDialog from '../../components/curriculum/CurriculumFormDialog';
 import CurriculumDeleteDialog from '../../components/curriculum/CurriculumDeleteDialog';
 import Toast from '../../components/common/Toast';
+import PageHeader from '../../components/common/PageHeader';
+import { ImporExcelButton } from '../../components/common/ExcelButton';
+import { getUserPageSubtitle } from '../../utils/userDisplay';
+import {
+  extractJurusanFromUnit,
+  getProdiByJurusan
+} from '../../constants/competencyConstants';
 import {
   fetchCurriculum,
   createCourse,
   updateCourse,
-  deleteCourse
+  deleteCourse,
+  migrateLocalCurriculumIfNeeded,
 } from '../../services/curriculumService';
+import { getAllowedSemestersForProdi } from '../../constants/laboranCompetencyConstants';
 
 const CurriculumPage = () => {
   const { user } = useAuth();
 
-  // User details with fallbacks matching wireframe
-  const userName = user?.name || 'Irenessa Rosidin';
-  const userNik = user?.nik || user?.nip || '213452';
-  const userRole = user?.role === 'KPS' || !user ? 'Kepala Program Studi' : user.role;
-  const userProdi = user?.prodi || 'Teknik Informatika';
+  const userJurusan =
+    user?.jurusan || extractJurusanFromUnit(user?.unit || user?.prodi) || 'Teknik Informatika';
+  const prodiList = getProdiByJurusan(userJurusan);
+  const userProdi = user?.prodi || prodiList[0] || 'D3 Teknik Informatika';
 
   // Filters state
   const [selectedTahun, setSelectedTahun] = useState('2026/2027');
   const [selectedSemester, setSelectedSemester] = useState('Ganjil');
+  const [selectedProdi, setSelectedProdi] = useState(() =>
+    prodiList.includes(user?.prodi) ? user.prodi : (prodiList[0] || 'Semua Prodi')
+  );
   const [cardSemesterFilter, setCardSemesterFilter] = useState('Semua Semester');
   const [searchQuery, setSearchQuery] = useState('');
   const [localSearch, setLocalSearch] = useState('');
 
-  // Derive available semester options based on selected header semester (Ganjil/Genap)
+  // Derive available semester options based on selected prodi jenjang & header semester (Ganjil/Genap)
   const availableCardSemesters =
-    selectedSemester === 'Ganjil'
-      ? [1, 3, 5, 7]
-      : selectedSemester === 'Genap'
-      ? [2, 4, 6, 8]
-      : [1, 2, 3, 4, 5, 6, 7, 8];
+    selectedProdi && selectedProdi !== 'Semua Prodi'
+      ? getAllowedSemestersForProdi(selectedProdi, selectedSemester)
+      : selectedSemester === 'Ganjil'
+        ? [1, 3, 5, 7]
+        : selectedSemester === 'Genap'
+          ? [2, 4, 6, 8]
+          : [1, 2, 3, 4, 5, 6, 7, 8];
 
-  // Reset card semester filter when top-level semester changes
+  // Reset card semester filter when top-level semester or prodi changes
   useEffect(() => {
     setCardSemesterFilter('Semua Semester');
-  }, [selectedSemester]);
+  }, [selectedSemester, selectedProdi]);
 
   // Course list state
   const [courses, setCourses] = useState([]);
@@ -58,6 +71,7 @@ const CurriculumPage = () => {
   const [formMode, setFormMode] = useState('add'); // 'add' | 'edit'
   const [selectedCourse, setSelectedCourse] = useState(null);
   const [isSubmittingForm, setIsSubmittingForm] = useState(false);
+  const [formConflict, setFormConflict] = useState(null);
 
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   const [courseToDelete, setCourseToDelete] = useState(null);
@@ -78,14 +92,28 @@ const CurriculumPage = () => {
     return () => clearTimeout(timer);
   }, [localSearch]);
 
+  // Pindahkan data tambahan localStorage -> MySQL sekali saja (tanpa menghapus data yang ada)
+  const [isMigrationDone, setIsMigrationDone] = useState(false);
+  useEffect(() => {
+    migrateLocalCurriculumIfNeeded()
+      .then((res) => {
+        if (res.insertedCount > 0) {
+          showToast(`${res.insertedCount} data kurikulum lokal berhasil dipindahkan ke database.`);
+        }
+      })
+      .finally(() => setIsMigrationDone(true));
+  }, []);
+
   // Load curriculum data
   const loadCourses = useCallback(async () => {
+    if (!isMigrationDone) return;
     setIsLoading(true);
     try {
       const data = await fetchCurriculum({
         search: searchQuery,
         semester: selectedSemester,
         cardSemester: cardSemesterFilter,
+        prodi: selectedProdi,
         academicYear: selectedTahun
       });
       setCourses(data);
@@ -94,7 +122,7 @@ const CurriculumPage = () => {
     } finally {
       setIsLoading(false);
     }
-  }, [searchQuery, selectedSemester, cardSemesterFilter, selectedTahun]);
+  }, [isMigrationDone, searchQuery, selectedSemester, cardSemesterFilter, selectedProdi, selectedTahun]);
 
   useEffect(() => {
     loadCourses();
@@ -110,6 +138,7 @@ const CurriculumPage = () => {
   const handleOpenAdd = () => {
     setFormMode('add');
     setSelectedCourse(null);
+    setFormConflict(null);
     setIsFormOpen(true);
   };
 
@@ -117,17 +146,23 @@ const CurriculumPage = () => {
     setIsDetailOpen(false);
     setFormMode('edit');
     setSelectedCourse(course);
+    setFormConflict(null);
     setIsFormOpen(true);
   };
 
   const handleFormSubmit = async (formData) => {
     setIsSubmittingForm(true);
+    setFormConflict(null);
     try {
       if (formMode === 'add') {
         await createCourse({
           ...formData,
           academicYear: selectedTahun,
-          prodi: formData.prodi || userProdi || 'Teknik Informatika'
+          jurusan: userJurusan,
+          prodi:
+            formData.prodi ||
+            (selectedProdi !== 'Semua Prodi' ? selectedProdi : userProdi) ||
+            prodiList[0]
         });
         showToast('Data kurikulum berhasil ditambahkan!');
       } else {
@@ -137,7 +172,15 @@ const CurriculumPage = () => {
       setIsFormOpen(false);
       loadCourses();
     } catch (err) {
-      showToast(err.message || 'Terjadi kesalahan saat menyimpan data.', 'error');
+      if (err?.data?.code === 'EQUIVALENCE_CONFLICT') {
+        setFormConflict({
+          message: err.message,
+          conflicts: err.data.conflicts || [],
+        });
+        showToast('Terdapat bentrok nilai pada kelompok setara. Periksa rincian pada form.', 'error');
+      } else {
+        showToast(err.message || 'Terjadi kesalahan saat menyimpan data.', 'error');
+      }
     } finally {
       setIsSubmittingForm(false);
     }
@@ -176,37 +219,23 @@ const CurriculumPage = () => {
       <CurriculumNavbar />
 
       {/* Main Content Area */}
-      <main className="flex-1 max-w-[1140px] w-full mx-auto px-4 sm:px-8 py-7 sm:py-9">
-        {/* 2. Informasi Pengguna & 3. Dropdown Filter */}
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5 mb-6">
-          {/* Sapaan Pengguna */}
-          <div>
-            <h2 className="text-2xl sm:text-[27px] font-extrabold text-[#0A2352] tracking-tight leading-tight">
-              Selamat datang, {userName}
-            </h2>
-            <p className="text-xs sm:text-[14px] font-medium text-[#51607A] mt-1">
-              {userRole} {userProdi} • NIK {userNik}
-            </p>
-          </div>
-
-          {/* Dropdown Filters (Tahun Ajaran & Semester) */}
-          <CurriculumFilterBar
-            selectedTahun={selectedTahun}
-            onTahunChange={setSelectedTahun}
-            selectedSemester={selectedSemester}
-            onSemesterChange={setSelectedSemester}
-          />
-        </div>
+      <main className="flex-1 max-w-[1140px] w-full mx-auto px-4 sm:px-8 py-7 sm:py-9 animate-page-enter">
+        {/* 2. Header Halaman & 3. Dropdown Filter */}
+        <PageHeader
+          title="Data Kurikulum"
+          subtitle={getUserPageSubtitle(user, 'Kepala Program Studi')}
+          actions={
+            <CurriculumFilterBar
+              selectedTahun={selectedTahun}
+              onTahunChange={setSelectedTahun}
+              selectedSemester={selectedSemester}
+              onSemesterChange={setSelectedSemester}
+            />
+          }
+        />
 
         {/* 4. Kartu Data Kurikulum */}
         <div className="bg-white rounded-[20px] border border-[#D8E0EE] p-6 sm:p-8 shadow-[0_4px_24px_rgba(10,35,82,0.04)]">
-          {/* Judul Kartu */}
-          <div className="mb-5">
-            <h3 className="text-2xl sm:text-[27px] font-bold text-[#0D2554] tracking-tight">
-              Data Kurikulum
-            </h3>
-          </div>
-
           {/* Pencarian, Filter Semester & Tombol Aksi */}
           <div className="flex flex-col md:flex-row items-center gap-3 mb-6">
             {/* Input Pencarian */}
@@ -217,6 +246,24 @@ const CurriculumPage = () => {
                 value={localSearch}
                 onChange={(e) => setLocalSearch(e.target.value)}
                 className="w-full h-[42px] bg-white border border-[#CBD5E1] rounded-[9px] px-4 text-[14px] text-ink placeholder:text-[#94A3B8] focus:outline-none focus:border-[#1B4FD8] focus:ring-2 focus:ring-[#1B4FD8]/15 transition"
+              />
+            </div>
+
+            {/* Dropdown Program Studi dalam Card */}
+            <div className="relative w-full md:w-auto shrink-0">
+              <select
+                value={selectedProdi}
+                onChange={(e) => setSelectedProdi(e.target.value)}
+                className="h-[42px] w-full md:w-[240px] appearance-none bg-white border border-[#CBD5E1] rounded-[9px] pl-4 pr-9 text-[14px] font-medium text-[#0F1B33] cursor-pointer hover:border-[#1B4FD8] focus:outline-none focus:border-[#1B4FD8] focus:ring-1 focus:ring-[#1B4FD8] transition truncate"
+              >
+                <option value="Semua Prodi">Semua Program Studi</option>
+                {prodiList.map((prodiName) => (
+                  <option key={prodiName} value={prodiName}>{prodiName}</option>
+                ))}
+              </select>
+              <ChevronDown
+                size={16}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none"
               />
             </div>
 
@@ -238,14 +285,11 @@ const CurriculumPage = () => {
               />
             </div>
 
-            {/* Tombol Import Excel */}
-            <button
-              type="button"
+            {/* Tombol Impor Excel */}
+            <ImporExcelButton
+              className="w-full md:w-auto"
               onClick={() => setIsImportOpen(true)}
-              className="w-full md:w-auto h-[42px] px-5 bg-[#FFA800] hover:bg-[#F59E0B] text-#4A3000 font-bold text-[14px] rounded-[9px] transition-colors flex items-center justify-center gap-2 shadow-xs cursor-pointer"
-            >
-              Import Excel
-            </button>
+            />
 
             {/* Tombol + Tambah Mata Kuliah */}
             <button
@@ -280,14 +324,26 @@ const CurriculumPage = () => {
         isOpen={isImportOpen}
         onClose={() => setIsImportOpen(false)}
         onSuccess={handleImportSuccess}
-        selectedProdi={userProdi || 'Teknik Informatika'}
+        selectedProdi={
+          selectedProdi !== 'Semua Prodi'
+            ? selectedProdi
+            : userProdi || 'D3 Teknik Informatika'
+        }
       />
 
       <CurriculumFormDialog
         isOpen={isFormOpen}
         mode={formMode}
         initialData={selectedCourse}
-        onClose={() => setIsFormOpen(false)}
+        currentProdi={
+          selectedProdi !== 'Semua Prodi' ? selectedProdi : userProdi
+        }
+        academicYear={selectedTahun}
+        serverConflict={formConflict}
+        onClose={() => {
+          setIsFormOpen(false);
+          setFormConflict(null);
+        }}
         onSubmit={handleFormSubmit}
         isSubmitting={isSubmittingForm}
       />
