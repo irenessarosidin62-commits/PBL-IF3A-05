@@ -3,7 +3,10 @@ import { useLocation } from 'react-router-dom';
 import { ChevronDown, ChevronUp, Loader2 } from 'lucide-react';
 import TuLayout from '../../components/tu/TuLayout';
 import Toast from '../../components/common/Toast';
+import PageHeader from '../../components/common/PageHeader';
+import { EksporExcelButton } from '../../components/common/ExcelButton';
 import { useAuth } from '../../context/AuthContext';
+import { getUserPageSubtitle } from '../../utils/userDisplay';
 import {
   ACADEMIC_YEARS,
   SEMESTERS,
@@ -42,7 +45,7 @@ const FilterDropdown = ({ label, options, value, onChange }) => {
       <button
         type="button"
         onClick={() => setIsOpen((prev) => !prev)}
-        className={`w-full sm:w-[200px] h-[44px] bg-white border rounded-[10px] px-3.5 flex items-center justify-between text-[13px] font-semibold text-ink transition-all cursor-pointer focus:outline-none focus:ring-2 focus:ring-royal-blue/30 ${
+        className={`w-full sm:w-[190px] xl:w-[205px] h-[44px] bg-white border rounded-[10px] px-3.5 flex items-center justify-between text-[13px] font-semibold text-ink transition-all cursor-pointer focus:outline-none focus:ring-2 focus:ring-royal-blue/30 ${
           isOpen ? 'border-royal-blue' : 'border-line'
         }`}
         aria-expanded={isOpen}
@@ -91,7 +94,7 @@ const FilterDropdown = ({ label, options, value, onChange }) => {
 const CompetencyRecapPage = () => {
   const location = useLocation();
   const { user } = useAuth();
-  const userJurusan = extractJurusanFromUnit(user?.unit);
+  const userJurusan = user?.jurusan || extractJurusanFromUnit(user?.unit);
   const prodiList = getProdiByJurusan(userJurusan);
 
   // Filter states
@@ -187,14 +190,10 @@ const CompetencyRecapPage = () => {
   return (
     <TuLayout>
       {/* Title */}
-      <div className="mb-6">
-        <h2 className="text-[26px] sm:text-[28px] font-bold text-navy leading-tight">
-          Rekap Kompetensi
-        </h2>
-        <p className="text-[14px] sm:text-[15px] text-slate mt-1 font-normal">
-          Periksa hasil pengisian Dosen Jurusan <span className="font-semibold text-ink">{userJurusan}</span> per program studi, periode, dan peran.
-        </p>
-      </div>
+      <PageHeader
+        title="Rekap Kompetensi"
+        subtitle={getUserPageSubtitle(user, 'Tata Usaha')}
+      />
 
       {/* Filter Row & Ekspor Excel */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
@@ -225,13 +224,11 @@ const CompetencyRecapPage = () => {
           />
         </div>
 
-        <button
-          type="button"
+        <EksporExcelButton
+          size="lg"
+          className="self-start sm:self-auto"
           onClick={handleExport}
-          className="h-[44px] px-6 bg-amber hover:bg-[#FFBA3D] active:scale-[0.98] text-amber-ink font-bold text-[14px] rounded-[10px] transition-all duration-200 cursor-pointer self-start sm:self-auto shrink-0 shadow-xs focus:outline-none focus:ring-2 focus:ring-amber"
-        >
-          Ekspor Excel
-        </button>
+        />
       </div>
 
       {/* Role Tab Selector Buttons */}
@@ -270,25 +267,41 @@ const CompetencyRecapPage = () => {
         ) : (
         <div className="overflow-x-auto">
           {activeTab === 'Dosen pengajar' ? (
-            /* TAB 1: Dosen Pengajar Table (Gambar 6) */
-            <table className="w-full text-left border-collapse min-w-[800px]">
+            /* TAB 1: Dosen Pengajar Table */
+            <table className="w-full text-left border-collapse min-w-[680px] lg:min-w-0">
               <thead>
                 <tr className="border-b border-line bg-white text-slate">
-                  <th scope="col" className="py-3.5 px-4 text-[13px] font-bold text-center whitespace-nowrap w-14">
+                  <th
+                    scope="col"
+                    className="py-3.5 px-2.5 xl:px-3 text-[12px] xl:text-[12.5px] font-bold text-center whitespace-nowrap w-10 xl:w-12"
+                  >
                     No
                   </th>
-                  <th scope="col" className="py-3.5 px-6 text-[13px] font-bold whitespace-nowrap">
+                  <th
+                    scope="col"
+                    className="py-3.5 px-3 xl:px-4 text-[12px] xl:text-[12.5px] font-bold whitespace-nowrap"
+                  >
                     Dosen
                   </th>
                   {teacherCourses.map((course) => (
-                    <th key={course} scope="col" className="py-3.5 px-4 text-[13px] font-bold text-center whitespace-nowrap">
+                    <th
+                      key={course}
+                      scope="col"
+                      className="py-3 px-2 xl:px-2.5 text-[11.5px] xl:text-[12.5px] font-bold text-center leading-snug align-middle"
+                    >
                       {course}
                     </th>
                   ))}
-                  <th scope="col" className="py-3.5 px-5 text-[13px] font-bold text-center whitespace-nowrap">
+                  <th
+                    scope="col"
+                    className="py-3.5 px-2.5 xl:px-3 text-[12px] xl:text-[12.5px] font-bold text-center whitespace-nowrap"
+                  >
                     Rata-rata
                   </th>
-                  <th scope="col" className="py-3.5 px-6 text-[13px] font-bold text-center whitespace-nowrap">
+                  <th
+                    scope="col"
+                    className="py-3.5 px-3 xl:px-4 text-[12px] xl:text-[12.5px] font-bold text-center whitespace-nowrap"
+                  >
                     Status
                   </th>
                 </tr>
@@ -307,13 +320,13 @@ const CompetencyRecapPage = () => {
                   return (
                     <tr key={row.id} className="hover:bg-slate/5 transition-colors">
                       {/* No */}
-                      <td className="py-4 px-4 text-center text-[14px] font-semibold text-slate whitespace-nowrap">
+                      <td className="py-3.5 px-2.5 xl:px-3 text-center text-[13.5px] font-semibold text-slate whitespace-nowrap">
                         {index + 1}
                       </td>
 
                       {/* Dosen (Nama + NIP) */}
-                      <td className="py-4 px-6 whitespace-nowrap">
-                        <div className="text-[14px] font-bold text-ink leading-tight">
+                      <td className="py-3.5 px-3 xl:px-4">
+                        <div className="text-[13.5px] font-bold text-ink leading-snug">
                           {row.name}
                         </div>
                         <div className="text-[12px] text-slate font-medium mt-0.5">
@@ -325,25 +338,25 @@ const CompetencyRecapPage = () => {
                       {teacherCourses.map((course) => {
                         const val = row.scores && row.scores[course] !== undefined ? row.scores[course] : null;
                         return (
-                          <td key={course} className={`py-4 px-4 text-center text-[14px] ${getTeacherScoreColor(val)}`}>
+                          <td key={course} className={`py-3.5 px-2 xl:px-2.5 text-center text-[13.5px] ${getTeacherScoreColor(val)}`}>
                             {val !== null ? val : '–'}
                           </td>
                         );
                       })}
 
                       {/* Rata-rata Dinamis */}
-                      <td className="py-4 px-5 text-center text-[14px] font-bold text-ink">
+                      <td className="py-3.5 px-2.5 xl:px-3 text-center text-[13.5px] font-bold text-ink whitespace-nowrap">
                         {avg !== '-' ? avg : '–'}
                       </td>
 
                       {/* Status */}
-                      <td className="py-4 px-6 text-center whitespace-nowrap">
+                      <td className="py-3.5 px-3 xl:px-4 text-center whitespace-nowrap">
                         {isFilled ? (
-                          <span className="inline-flex px-3 py-1 bg-success-bg text-success-text text-[12px] font-semibold rounded-full">
+                          <span className="inline-flex px-2.5 py-1 bg-success-bg text-success-text text-[12px] font-semibold rounded-full">
                             Terisi
                           </span>
                         ) : (
-                          <span className="inline-flex px-3 py-1 bg-warning-bg text-warning-text text-[12px] font-semibold rounded-full">
+                          <span className="inline-flex px-2.5 py-1 bg-warning-bg text-warning-text text-[12px] font-semibold rounded-full">
                             Belum menginput
                           </span>
                         )}
@@ -354,25 +367,41 @@ const CompetencyRecapPage = () => {
               </tbody>
             </table>
           ) : (
-            /* TAB 2: Dosen Wali Table (Gambar 7) */
-            <table className="w-full text-left border-collapse min-w-[800px]">
+            /* TAB 2: Dosen Wali Table */
+            <table className="w-full text-left border-collapse min-w-[680px] lg:min-w-0">
               <thead>
                 <tr className="border-b border-line bg-white text-slate">
-                  <th scope="col" className="py-3.5 px-4 text-[13px] font-bold text-center whitespace-nowrap w-14">
+                  <th
+                    scope="col"
+                    className="py-3.5 px-2.5 xl:px-3 text-[12px] xl:text-[12.5px] font-bold text-center whitespace-nowrap w-10 xl:w-12"
+                  >
                     No
                   </th>
-                  <th scope="col" className="py-3.5 px-6 text-[13px] font-bold whitespace-nowrap">
+                  <th
+                    scope="col"
+                    className="py-3.5 px-3 xl:px-4 text-[12px] xl:text-[12.5px] font-bold whitespace-nowrap"
+                  >
                     Dosen
                   </th>
                   {ADVISOR_COLUMNS.map((col) => (
-                    <th key={col.key} scope="col" className="py-3.5 px-4 text-[13px] font-bold text-center whitespace-nowrap">
+                    <th
+                      key={col.key}
+                      scope="col"
+                      className="py-3 px-2 xl:px-2.5 text-[11.5px] xl:text-[12.5px] font-bold text-center leading-snug align-middle"
+                    >
                       {col.label}
                     </th>
                   ))}
-                  <th scope="col" className="py-3.5 px-5 text-[13px] font-bold text-center whitespace-nowrap">
+                  <th
+                    scope="col"
+                    className="py-3.5 px-2.5 xl:px-3 text-[12px] xl:text-[12.5px] font-bold text-center whitespace-nowrap"
+                  >
                     Rata-rata
                   </th>
-                  <th scope="col" className="py-3.5 px-6 text-[13px] font-bold text-center whitespace-nowrap">
+                  <th
+                    scope="col"
+                    className="py-3.5 px-3 xl:px-4 text-[12px] xl:text-[12.5px] font-bold text-center whitespace-nowrap"
+                  >
                     Status
                   </th>
                 </tr>
@@ -391,13 +420,13 @@ const CompetencyRecapPage = () => {
                   return (
                     <tr key={row.id} className="hover:bg-slate/5 transition-colors">
                       {/* No */}
-                      <td className="py-4 px-4 text-center text-[14px] font-semibold text-slate whitespace-nowrap">
+                      <td className="py-3.5 px-2.5 xl:px-3 text-center text-[13.5px] font-semibold text-slate whitespace-nowrap">
                         {index + 1}
                       </td>
 
                       {/* Dosen (Nama + NIP) */}
-                      <td className="py-4 px-6 whitespace-nowrap">
-                        <div className="text-[14px] font-bold text-ink leading-tight">
+                      <td className="py-3.5 px-3 xl:px-4">
+                        <div className="text-[13.5px] font-bold text-ink leading-snug">
                           {row.name}
                         </div>
                         <div className="text-[12px] text-slate font-medium mt-0.5">
@@ -409,25 +438,25 @@ const CompetencyRecapPage = () => {
                       {ADVISOR_COLUMNS.map((col) => {
                         const val = row.scores && row.scores[col.key] !== undefined ? row.scores[col.key] : null;
                         return (
-                          <td key={col.key} className={`py-4 px-4 text-center text-[14px] ${getAdvisorScoreColor(val)}`}>
+                          <td key={col.key} className={`py-3.5 px-2 xl:px-2.5 text-center text-[13.5px] ${getAdvisorScoreColor(val)}`}>
                             {val !== null ? val : '–'}
                           </td>
                         );
                       })}
 
                       {/* Rata-rata Dinamis */}
-                      <td className="py-4 px-5 text-center text-[14px] font-bold text-ink">
+                      <td className="py-3.5 px-2.5 xl:px-3 text-center text-[13.5px] font-bold text-ink whitespace-nowrap">
                         {avg !== '-' ? avg : '–'}
                       </td>
 
                       {/* Status */}
-                      <td className="py-4 px-6 text-center whitespace-nowrap">
+                      <td className="py-3.5 px-3 xl:px-4 text-center whitespace-nowrap">
                         {isFilled ? (
-                          <span className="inline-flex px-3 py-1 bg-success-bg text-success-text text-[12px] font-semibold rounded-full">
+                          <span className="inline-flex px-2.5 py-1 bg-success-bg text-success-text text-[12px] font-semibold rounded-full">
                             Terisi
                           </span>
                         ) : (
-                          <span className="inline-flex px-3 py-1 bg-warning-bg text-warning-text text-[12px] font-semibold rounded-full">
+                          <span className="inline-flex px-2.5 py-1 bg-warning-bg text-warning-text text-[12px] font-semibold rounded-full">
                             Belum menginput
                           </span>
                         )}

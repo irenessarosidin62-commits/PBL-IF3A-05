@@ -4,14 +4,16 @@ import { Pencil, Trash2, Send, Eye, ChevronDown, ChevronUp } from 'lucide-react'
 import TuLayout from '../../components/tu/TuLayout';
 import DeleteFormDialog from '../../components/tu/DeleteFormDialog';
 import Toast from '../../components/common/Toast';
+import PageHeader from '../../components/common/PageHeader';
 import { useAuth } from '../../context/AuthContext';
+import { getUserPageSubtitle } from '../../utils/userDisplay';
 import { fetchForms, deleteForm, publishForm } from '../../services/competencyService';
 import { FORM_STATUS, extractJurusanFromUnit, getProdiByJurusan } from '../../constants/competencyConstants';
 
 const CompetencyFormPage = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
-  const userJurusan = extractJurusanFromUnit(user?.unit);
+  const userJurusan = user?.jurusan || extractJurusanFromUnit(user?.unit);
   const prodiList = getProdiByJurusan(userJurusan);
 
   const [forms, setForms] = useState([]);
@@ -81,7 +83,7 @@ const CompetencyFormPage = () => {
   };
 
   const handleViewRecap = (form) => {
-    navigate('/tu/rekap', {
+    navigate('/tu/rekap-kompetensi', {
       state: {
         prodi: form.prodi || prodiList[0],
         academicYear: form.academicYear,
@@ -96,81 +98,76 @@ const CompetencyFormPage = () => {
   return (
     <TuLayout>
       {/* Title & Action Button Row */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
-        <div>
-          <h2 className="text-[26px] sm:text-[28px] font-bold text-navy leading-tight">
-            Formulir Kompetensi
-          </h2>
-          <p className="text-[14px] sm:text-[15px] text-slate mt-1 font-normal">
-            Kelola form matriks kompetensi Jurusan <span className="font-semibold text-ink">{userJurusan}</span> per program studi, lalu publikasikan ke Dosen.
-          </p>
-        </div>
+      <PageHeader
+        title="Formulir Kompetensi"
+        subtitle={getUserPageSubtitle(user, 'Tata Usaha')}
+        actions={
+          <>
+            {/* Prodi Filter */}
+            <div className="relative" ref={prodiRef}>
+              <button
+                type="button"
+                onClick={() => setIsProdiOpen((prev) => !prev)}
+                className={`h-[44px] min-w-[240px] max-w-[300px] bg-white border rounded-[10px] px-3.5 flex items-center justify-between text-[13px] font-semibold text-ink transition-all cursor-pointer focus:outline-none focus:ring-2 focus:ring-royal-blue/30 ${
+                  isProdiOpen ? 'border-royal-blue' : 'border-line'
+                }`}
+                aria-expanded={isProdiOpen}
+                aria-label="Filter program studi"
+              >
+                <span className="truncate">{selectedProdi}</span>
+                {isProdiOpen ? (
+                  <ChevronUp size={16} className="text-ink shrink-0 ml-2" />
+                ) : (
+                  <ChevronDown size={16} className="text-slate shrink-0 ml-2" />
+                )}
+              </button>
 
-        <div className="flex flex-wrap items-center gap-3 self-start sm:self-auto shrink-0">
-          {/* Prodi Filter */}
-          <div className="relative" ref={prodiRef}>
+              {isProdiOpen && (
+                <div
+                  className="absolute right-0 mt-1.5 w-full min-w-[280px] bg-white border border-line rounded-[12px] p-1.5 shadow-lg z-30 animate-fade-in space-y-1 max-h-72 overflow-y-auto"
+                  role="listbox"
+                >
+                  {prodiOptions.map((opt) => {
+                    const isSelected = selectedProdi === opt;
+                    return (
+                      <button
+                        key={opt}
+                        type="button"
+                        onClick={() => {
+                          setSelectedProdi(opt);
+                          setIsProdiOpen(false);
+                        }}
+                        className={`w-full text-left px-3 py-2 text-[13px] rounded-[8px] transition-colors cursor-pointer ${
+                          isSelected
+                            ? 'bg-tint border border-royal-blue text-ink font-semibold'
+                            : 'text-slate hover:text-ink hover:bg-slate/5 font-normal border border-transparent'
+                        }`}
+                        role="option"
+                        aria-selected={isSelected}
+                      >
+                        {opt}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
             <button
               type="button"
-              onClick={() => setIsProdiOpen((prev) => !prev)}
-              className={`h-[44px] min-w-[240px] max-w-[300px] bg-white border rounded-[10px] px-3.5 flex items-center justify-between text-[13px] font-semibold text-ink transition-all cursor-pointer focus:outline-none focus:ring-2 focus:ring-royal-blue/30 ${
-                isProdiOpen ? 'border-royal-blue' : 'border-line'
-              }`}
-              aria-expanded={isProdiOpen}
-              aria-label="Filter program studi"
+              onClick={() => navigate('/tu/formulir-kompetensi/buat')}
+              className="h-[44px] px-5 bg-royal-blue hover:bg-[#153eb5] active:scale-[0.98] text-white font-bold text-[14px] rounded-[10px] transition-all duration-200 cursor-pointer shrink-0 shadow-xs focus:outline-none focus:ring-2 focus:ring-royal-blue"
             >
-              <span className="truncate">{selectedProdi}</span>
-              {isProdiOpen ? (
-                <ChevronUp size={16} className="text-ink shrink-0 ml-2" />
-              ) : (
-                <ChevronDown size={16} className="text-slate shrink-0 ml-2" />
-              )}
+              + Buat Form
             </button>
-
-            {isProdiOpen && (
-              <div
-                className="absolute right-0 mt-1.5 w-full min-w-[280px] bg-white border border-line rounded-[12px] p-1.5 shadow-lg z-30 animate-fade-in space-y-1 max-h-72 overflow-y-auto"
-                role="listbox"
-              >
-                {prodiOptions.map((opt) => {
-                  const isSelected = selectedProdi === opt;
-                  return (
-                    <button
-                      key={opt}
-                      type="button"
-                      onClick={() => {
-                        setSelectedProdi(opt);
-                        setIsProdiOpen(false);
-                      }}
-                      className={`w-full text-left px-3 py-2 text-[13px] rounded-[8px] transition-colors cursor-pointer ${
-                        isSelected
-                          ? 'bg-tint border border-royal-blue text-ink font-semibold'
-                          : 'text-slate hover:text-ink hover:bg-slate/5 font-normal border border-transparent'
-                      }`}
-                      role="option"
-                      aria-selected={isSelected}
-                    >
-                      {opt}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-
-          <button
-            type="button"
-            onClick={() => navigate('/tu/buat')}
-            className="h-[44px] px-5 bg-royal-blue hover:bg-[#153eb5] active:scale-[0.98] text-white font-bold text-[14px] rounded-[10px] transition-all duration-200 cursor-pointer shrink-0 shadow-xs focus:outline-none focus:ring-2 focus:ring-royal-blue"
-          >
-            + Buat Form
-          </button>
-        </div>
-      </div>
+          </>
+        }
+      />
 
       {/* Table Card */}
       <div className={`bg-white rounded-[14px] border border-line overflow-hidden shadow-2xs transition-opacity duration-150 ${isLoading ? 'opacity-60 pointer-events-none' : 'opacity-100'}`}>
         <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse min-w-[860px]">
+          <table className="w-full text-left border-collapse min-w-[720px] lg:min-w-0">
             <thead>
               <tr className="border-b border-line bg-white text-slate">
                 <th scope="col" className="py-3.5 px-5 text-[13px] font-bold whitespace-nowrap">
@@ -253,7 +250,7 @@ const CompetencyFormPage = () => {
                         <button
                           type="button"
                           disabled={!isDraft}
-                          onClick={() => navigate('/tu/buat', { state: { editForm: row } })}
+                          onClick={() => navigate('/tu/formulir-kompetensi/buat', { state: { editForm: row } })}
                           className={`h-[34px] w-[34px] border border-line rounded-[8px] bg-white transition-all duration-150 inline-flex items-center justify-center ${
                             isDraft
                               ? 'text-navy hover:bg-slate/5 active:scale-[0.96] cursor-pointer focus:outline-none focus:ring-2 focus:ring-royal-blue'

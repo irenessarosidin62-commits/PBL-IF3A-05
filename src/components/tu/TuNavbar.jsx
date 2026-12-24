@@ -1,9 +1,12 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Menu, LogOut } from 'lucide-react';
+import { LogOut } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import SidebarToggleButton from '../common/SidebarToggleButton';
+import NavbarProfileButton from '../common/NavbarProfileButton';
+import { getUserInitials } from '../../utils/userDisplay';
 import logo from '../../assets/logo.png';
 
-const TuNavbar = ({ onToggleSidebar }) => {
+const TuNavbar = ({ isSidebarOpen = true, onToggleSidebar }) => {
   const { user, logout } = useAuth();
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef(null);
@@ -11,14 +14,8 @@ const TuNavbar = ({ onToggleSidebar }) => {
   const userName = user?.name || 'Irenessa Rosidin';
   const userNik = user?.nik || user?.nipNik || user?.nip || '123456';
   const userRole = user?.role || 'Tata Usaha';
-  const userUnit = user?.unit || 'Jurusan Teknik Informatika';
-  const initials = userName
-    .split(' ')
-    .filter(Boolean)
-    .map((n) => n[0])
-    .slice(0, 2)
-    .join('')
-    .toUpperCase();
+  const userUnit = user?.unit || (user?.jurusan ? `Jurusan ${user.jurusan}` : 'Jurusan Teknik Informatika');
+  const initials = getUserInitials(userName, 'TU');
 
   // Close when clicking outside or pressing Escape
   useEffect(() => {
@@ -66,33 +63,16 @@ const TuNavbar = ({ onToggleSidebar }) => {
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={onToggleSidebar}
-            className="p-2 rounded-lg text-white hover:bg-white/10 active:scale-[0.94] active:bg-white/20 transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-royal-blue cursor-pointer"
-            aria-label="Toggle menu sidebar"
-          >
-            <Menu size={22} />
-          </button>
+          <SidebarToggleButton isOpen={isSidebarOpen} onClick={onToggleSidebar} />
         </div>
 
         {/* Profile Pill Right */}
         <div className="relative" ref={dropdownRef}>
-          <button
-            type="button"
+          <NavbarProfileButton
+            initials={initials}
+            isOpen={isOpen}
             onClick={() => setIsOpen(!isOpen)}
-            className="flex items-center gap-2.5 bg-white/10 hover:bg-white/15 active:scale-[0.97] border border-white/15 pl-1.5 pr-4 py-1.5 rounded-full transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-royal-blue focus:ring-offset-2 focus:ring-offset-navy cursor-pointer"
-            aria-expanded={isOpen}
-            aria-haspopup="true"
-            title="Menu Profil"
-          >
-            <div className="w-7 h-7 rounded-full bg-amber text-amber-ink font-bold text-xs flex items-center justify-center">
-              {initials}
-            </div>
-            <span className="text-[14px] font-semibold text-white">
-              Profil Saya
-            </span>
-          </button>
+          />
 
           {/* Profile Popover Card (Gambar 3) */}
           {isOpen && (
@@ -126,7 +106,7 @@ const TuNavbar = ({ onToggleSidebar }) => {
                 <button
                   type="button"
                   onClick={logout}
-                  className="w-full flex items-center justify-center gap-2 bg-[#FEE4E2] hover:bg-[#FECDCA] active:scale-[0.98] text-danger font-semibold py-2.5 px-4 rounded-[10px] text-[13px] transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-danger cursor-pointer"
+                  className="w-full flex items-center justify-center gap-2 bg-[#FEE4E2] hover:bg-[#FECDCA] text-danger font-semibold py-2.5 px-4 rounded-[10px] text-[14px] transition-colors focus:outline-none focus:ring-2 focus:ring-danger cursor-pointer"
                   role="menuitem"
                 >
                   <LogOut size={16} strokeWidth={2.2} />

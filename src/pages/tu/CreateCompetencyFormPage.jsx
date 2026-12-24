@@ -6,7 +6,10 @@ import AdvisorImportDialog from '../../components/tu/AdvisorImportDialog';
 import Toast from '../../components/common/Toast';
 import DatePicker from '../../components/common/DatePicker';
 import DeskripsiMataKuliahPopup from '../../components/common/DeskripsiMataKuliahPopup';
+import PageHeader from '../../components/common/PageHeader';
+import { ImporExcelButton } from '../../components/common/ExcelButton';
 import { useAuth } from '../../context/AuthContext';
+import { getUserPageSubtitle } from '../../utils/userDisplay';
 import {
   ACADEMIC_YEARS,
   SEMESTERS,
@@ -92,7 +95,7 @@ const CreateCompetencyFormPage = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const { user } = useAuth();
-  const userJurusan = extractJurusanFromUnit(user?.unit);
+  const userJurusan = user?.jurusan || extractJurusanFromUnit(user?.unit);
   const prodiList = getProdiByJurusan(userJurusan);
   const defaultProdi = prodiList[0];
 
@@ -288,7 +291,7 @@ const CreateCompetencyFormPage = () => {
       }
       showToast('Formulir kompetensi berhasil disimpan sebagai draf.');
       setTimeout(() => {
-        navigate('/tu');
+        navigate('/tu/formulir-kompetensi');
       }, 500);
     } catch (err) {
       showToast(err.message || 'Gagal menyimpan draf.', 'error');
@@ -300,14 +303,10 @@ const CreateCompetencyFormPage = () => {
   return (
     <TuLayout>
       {/* Title */}
-      <div className="mb-6">
-        <h2 className="text-[26px] sm:text-[28px] font-bold text-navy leading-tight">
-          Buat Form Kompetensi
-        </h2>
-        <p className="text-[14px] sm:text-[15px] text-slate mt-1 font-normal">
-          Pilih program studi, periode, dan kurikulum pada Jurusan <span className="font-semibold text-ink">{userJurusan}</span> untuk membentuk form dari mata kuliah KPS.
-        </p>
-      </div>
+      <PageHeader
+        title="Buat Form Kompetensi"
+        subtitle={getUserPageSubtitle(user, 'Tata Usaha')}
+      />
 
       {/* Validation alert if any */}
       {validationError && (
@@ -529,13 +528,11 @@ const CreateCompetencyFormPage = () => {
             </p>
           </div>
 
-          <button
-            type="button"
+          <ImporExcelButton
+            size="sm"
+            className="self-start sm:self-auto"
             onClick={() => setIsAdvisorImportOpen(true)}
-            className="h-[36px] px-4 bg-amber hover:bg-[#FFBA3D] active:scale-[0.98] text-amber-ink font-bold text-[13px] rounded-[8px] transition-all duration-200 cursor-pointer self-start sm:self-auto shrink-0 shadow-xs focus:outline-none focus:ring-2 focus:ring-amber"
-          >
-            Import Excel
-          </button>
+          />
         </div>
 
         {/* 6 Accordions */}
@@ -607,7 +604,7 @@ const CreateCompetencyFormPage = () => {
         <div className="flex items-center gap-3">
           <button
             type="button"
-            onClick={() => navigate('/tu')}
+            onClick={() => navigate('/tu/formulir-kompetensi')}
             className="h-[44px] px-6 border border-line rounded-[10px] text-ink font-semibold text-[14px] bg-white hover:bg-slate/5 active:scale-[0.98] transition-all duration-200 cursor-pointer focus:outline-none focus:ring-2 focus:ring-royal-blue"
           >
             Batal

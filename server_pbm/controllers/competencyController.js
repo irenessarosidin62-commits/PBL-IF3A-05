@@ -73,7 +73,7 @@ const getKpsCourses = async (req, res) => {
     const [rows] = await pool.query(
       `SELECT id, code, name, description, semester, sks, jurusan, prodi, academic_year, curriculum
        FROM mata_kuliah ${whereClause}
-       ORDER BY semester ASC, code ASC`,
+       ORDER BY semester ASC, sort_order ASC, id ASC`,
       params
     );
 
@@ -427,7 +427,7 @@ const getRecap = async (req, res) => {
     const [courseRows] = await pool.query(
       `SELECT name FROM mata_kuliah
        WHERE jurusan = ? AND prodi = ? AND academic_year = ? AND curriculum = ? AND MOD(semester, 2) = ?
-       ORDER BY id ASC`,
+       ORDER BY semester ASC, sort_order ASC, id ASC`,
       [jurusan, prodi, academicYear, curriculum, semMod]
     );
 
