@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Eye, EyeOff, User, Lock, ChevronDown } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { ROLE_HOME_PATHS } from '../../constants/routeConstants';
 
 const roles = [
   { value: 'Admin', label: 'Admin' },
@@ -59,16 +60,7 @@ const LoginForm = () => {
     const result = await login(formData.role, formData.nip, formData.password, formData.rememberMe);
     
     if (result.success) {
-      const routeMap = {
-        'Admin': '/admin',
-        'Tata Usaha': '/tu',
-        'KPS': '/kps',
-        'Laboran': '/laboran',
-        'Sekjur': '/sekjur',
-        'Kajur': '/kajur',
-        'Dosen': '/dosen'
-      };
-      navigate(routeMap[result.role] || '/');
+      navigate(ROLE_HOME_PATHS[result.role] || '/');
     } else {
       setSubmitError(result.message);
     }

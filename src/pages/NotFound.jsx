@@ -2,17 +2,8 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { FileQuestion, Home, ArrowLeft } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { ROLE_HOME_PATHS } from '../constants/routeConstants';
 import logo from '../assets/logo.png';
-
-const ROLE_HOME_PATHS = {
-  Admin: '/admin',
-  'Tata Usaha': '/tu',
-  KPS: '/kps',
-  Laboran: '/laboran/sarpras',
-  Sekjur: '/sekjur',
-  Kajur: '/kajur',
-  Dosen: '/dosen',
-};
 
 const NotFound = () => {
   const { user } = useAuth();

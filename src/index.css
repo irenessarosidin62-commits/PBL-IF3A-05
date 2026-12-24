@@ -51,7 +51,7 @@
 @keyframes pageEnter {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(10px);
   }
   to {
     opacity: 1;
@@ -79,7 +79,7 @@
 }
 
 .animate-page-enter {
-  animation: pageEnter 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: pageEnter 0.36s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .animate-accordion-down {
@@ -88,6 +88,12 @@
 
 html {
   scroll-behavior: smooth;
+}
+
+html.modal-scroll-locked,
+body.modal-scroll-locked {
+  overflow: hidden !important;
+  overscroll-behavior: none;
 }
 
 body {
