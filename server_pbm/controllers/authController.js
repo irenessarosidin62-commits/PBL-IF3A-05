@@ -15,6 +15,9 @@ const AVAILABLE_ROLES = [
   { value: 'Dosen', label: 'Dosen' },
 ];
 
+// Pejabat akademik jurusan (Kajur, Sekjur, KPS) juga merangkap sebagai Dosen
+const DOSEN_ELIGIBLE_ROLES = ['Dosen', 'KPS', 'Sekjur', 'Kajur'];
+
 /**
  * Authenticates a user by role, NIK/NIP, and password, returning a signed JWT and sanitized user profile.
  */
@@ -29,12 +32,17 @@ const login = async (req, res) => {
   }
 
   try {
+    const cleanIdentifier = String(nip).trim();
+    const roleFilter = role === 'Dosen' ? DOSEN_ELIGIBLE_ROLES : [role];
+    const rolePlaceholders = roleFilter.map(() => '?').join(', ');
+
     const [rows] = await pool.query(
       `SELECT id, role, nip, nik, username, name, email, password, jurusan, prodi, unit, status
        FROM pengguna
-       WHERE role = ? AND (nip = ? OR nik = ?)
+       WHERE role IN (${rolePlaceholders}) AND (nip = ? OR nik = ?)
+       ORDER BY CASE WHEN role = ? THEN 0 ELSE 1 END, id ASC
        LIMIT 1`,
-      [role, nip.trim(), nip.trim()]
+      [...roleFilter, cleanIdentifier, cleanIdentifier, role]
     );
 
     const user = rows[0];
@@ -60,10 +68,13 @@ const login = async (req, res) => {
       });
     }
 
+    // Active session role follows the chosen login role (e.g. Kajur/Sekjur/KPS logging in as Dosen)
+    const activeRole = role;
     const token = jwt.sign(
       {
         id: user.id,
-        role: user.role,
+        role: activeRole,
+        primaryRole: user.role,
         nip: user.nip,
         name: user.name,
         jurusan: user.jurusan || null,
@@ -77,7 +88,11 @@ const login = async (req, res) => {
     return res.json({
       status: 'success',
       token,
-      user: userData,
+      user: {
+        ...userData,
+        role: activeRole,
+        primaryRole: user.role,
+      },
     });
   } catch (error) {
     console.error('Login error:', error);
@@ -89,7 +104,7 @@ const login = async (req, res) => {
 };
 
 /**
- * Returns the authenticated user's fresh profile from MySQL.
+ * Returns the authenticated user's fresh profile from MySQL, preserving the active login role from JWT.
  */
 const getMe = async (req, res) => {
   try {
@@ -110,7 +125,11 @@ const getMe = async (req, res) => {
 
     return res.json({
       status: 'success',
-      user: rows[0],
+      user: {
+        ...rows[0],
+        role: req.user.role || rows[0].role,
+        primaryRole: rows[0].role,
+      },
     });
   } catch (error) {
     console.error('Get profile error:', error);

@@ -9,6 +9,7 @@ const competencyRoutes = require('./routes/competencyRoutes');
 const laboranRoutes = require('./routes/laboranRoutes');
 const dosenRoutes = require('./routes/dosenRoutes');
 const sekjurRoutes = require('./routes/sekjurRoutes');
+const kpsRoutes = require('./routes/kpsRoutes');
 
 const app = express();
 const PORT = Number(process.env.PORT) || 5000;
@@ -60,6 +61,7 @@ app.use('/api/competency', competencyRoutes);
 app.use('/api/laboran', laboranRoutes);
 app.use('/api/dosen', dosenRoutes);
 app.use('/api/sekjur', sekjurRoutes);
+app.use('/api/kps', kpsRoutes);
 
 app.listen(PORT, () => {
   console.log(`server_pbm berjalan di http://localhost:${PORT}`);

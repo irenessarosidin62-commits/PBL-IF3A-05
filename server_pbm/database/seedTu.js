@@ -1,10 +1,11 @@
 require('dotenv').config();
 const pool = require('../config/db');
+const { TI_ALL_COURSES } = require('../constants/tiCoursesCatalog');
 
 const CREATE_TABLES_SQL = [
   `CREATE TABLE IF NOT EXISTS mata_kuliah (
     id INT AUTO_INCREMENT PRIMARY KEY,
-    code VARCHAR(30) NOT NULL UNIQUE,
+    code VARCHAR(30) NOT NULL,
     name VARCHAR(150) NOT NULL,
     description TEXT NULL,
     semester TINYINT NOT NULL,
@@ -20,11 +21,13 @@ const CREATE_TABLES_SQL = [
     kelas_praktik_luring TINYINT NOT NULL DEFAULT 3,
     peralatan TEXT NULL,
     jurusan VARCHAR(100) NOT NULL DEFAULT 'Teknik Informatika',
-    prodi VARCHAR(100) NOT NULL DEFAULT 'Teknik Informatika',
+    prodi VARCHAR(120) NOT NULL DEFAULT 'D3 Teknik Informatika',
     academic_year VARCHAR(20) NOT NULL DEFAULT '2026/2027',
     curriculum VARCHAR(50) NOT NULL DEFAULT 'Kurikulum 2026',
+    sort_order INT NOT NULL DEFAULT 0,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uniq_mk_prodi_sem_code_name (prodi, academic_year, curriculum, semester, code, name(80))
   )`,
   `CREATE TABLE IF NOT EXISTS formulir_kompetensi (
     id INT AUTO_INCREMENT PRIMARY KEY,
@@ -95,208 +98,10 @@ const CREATE_TABLES_SQL = [
   )`,
 ];
 
-const INITIAL_COURSES = [
-  {
-    code: 'IF318',
-    name: 'Statistika',
-    description: 'Mata kuliah ini membahas konsep dasar probabilitas, statistika deskriptif, inferensial, serta penerapannya dalam analisis data komputasi.',
-    semester: 3,
-    sks: 2,
-    peserta: 90,
-    jurusan: 'Teknik Informatika',
-    prodi: 'D3 Teknik Informatika',
-  },
-  {
-    code: 'PK31F',
-    name: 'Pendidikan Kewarganegaraan',
-    description: 'Mata kuliah ini membentuk wawasan kebangsaan, integritas, dan kesadaran hak dan kewajiban warga negara dalam konteks profesional TI.',
-    semester: 3,
-    sks: 5,
-    peserta: 90,
-    jurusan: 'Teknik Informatika',
-    prodi: 'D3 Teknik Informatika',
-  },
-  {
-    code: 'IF314',
-    name: 'Proyek Inovasi Agile',
-    description: 'Mata kuliah berbasis proyek tim untuk mengembangkan produk perangkat lunak menggunakan metodologi Scrum dan prinsip Agile.',
-    semester: 1,
-    sks: 6,
-    peserta: 90,
-    jurusan: 'Teknik Informatika',
-    prodi: 'D3 Teknik Informatika',
-  },
-  {
-    code: 'IF317',
-    name: 'Interaksi Manusia Komputer',
-    description: 'Mata kuliah ini mempelajari prinsip desain antarmuka pengguna (UI), pengalaman pengguna (UX), evaluasi heuristik, dan pengujian kegunaan.',
-    semester: 1,
-    sks: 4,
-    peserta: 100,
-    jurusan: 'Teknik Informatika',
-    prodi: 'D3 Teknik Informatika',
-  },
-  {
-    code: 'IF315',
-    name: 'Rekayasa Perangkat Lunak Lanjut',
-    description: 'Mata kuliah ini mendalami arsitektur perangkat lunak lanjutan, pola desain, pengujian otomatis, dan DevOps.',
-    semester: 3,
-    sks: 3,
-    peserta: 100,
-    jurusan: 'Teknik Informatika',
-    prodi: 'D3 Teknik Informatika',
-  },
-  {
-    code: 'IF316',
-    name: 'Mata Kuliah Pilihan Web',
-    description: 'Mata kuliah ini membahas konsep dan praktik pengembangan aplikasi web modern dengan menggunakan framework.',
-    semester: 3,
-    sks: 2,
-    peserta: 90,
-    jurusan: 'Teknik Informatika',
-    prodi: 'D3 Teknik Informatika',
-  },
-  {
-    code: 'TRPL101',
-    name: 'Arsitektur Perangkat Lunak',
-    description: 'Mata kuliah ini mempelajari perancangan arsitektur sistem, pola microservices, dan kualitas perangkat lunak skala enterprise.',
-    semester: 3,
-    sks: 3,
-    peserta: 80,
-    jurusan: 'Teknik Informatika',
-    prodi: 'D4 Teknologi Rekayasa Perangkat Lunak',
-  },
-  {
-    code: 'TRPL102',
-    name: 'Pengujian dan Penjaminan Mutu Perangkat Lunak',
-    description: 'Mata kuliah ini membahas strategi pengujian otomatis, unit testing, integration testing, dan CI/CD.',
-    semester: 1,
-    sks: 3,
-    peserta: 80,
-    jurusan: 'Teknik Informatika',
-    prodi: 'D4 Teknologi Rekayasa Perangkat Lunak',
-  },
-  {
-    code: 'RKS101',
-    name: 'Kriptografi Terapan',
-    description: 'Mata kuliah ini membahas algoritma enkripsi simetris, asimetris, fungsi hash, dan tanda tangan digital.',
-    semester: 3,
-    sks: 3,
-    peserta: 70,
-    jurusan: 'Teknik Informatika',
-    prodi: 'D4 Rekayasa Keamanan Siber',
-  },
-  {
-    code: 'TRM101',
-    name: 'Desain Grafis dan Multimedia Interaktif',
-    description: 'Mata kuliah ini membahas prinsip desain visual, tipografi, animasi vektor, dan produksi konten multimedia.',
-    semester: 1,
-    sks: 3,
-    peserta: 80,
-    jurusan: 'Teknik Informatika',
-    prodi: 'D4 Teknologi Rekayasa Multimedia',
-  },
-  {
-    code: 'GM101',
-    name: 'Sistem Informasi Geografis',
-    description: 'Mata kuliah ini membahas pemetaan digital, penginderaan jauh, dan analisis data spasial.',
-    semester: 3,
-    sks: 3,
-    peserta: 60,
-    jurusan: 'Teknik Informatika',
-    prodi: 'D3 Teknologi Geomatika',
-  },
-  {
-    code: 'AN101',
-    name: 'Pemodelan Karakter 3D',
-    description: 'Mata kuliah ini membahas teknik sculpting, rigging, dan texturing karakter 3D untuk animasi.',
-    semester: 1,
-    sks: 3,
-    peserta: 70,
-    jurusan: 'Teknik Informatika',
-    prodi: 'D4 Animasi',
-  },
-  {
-    code: 'TP101',
-    name: 'Desain Mekanik Gim',
-    description: 'Mata kuliah ini membahas perancangan gameplay, level design, dan prototipe gim interaktif.',
-    semester: 3,
-    sks: 3,
-    peserta: 70,
-    jurusan: 'Teknik Informatika',
-    prodi: 'D4 Teknologi Permainan',
-  },
-  {
-    code: 'MTK101',
-    name: 'Komputasi Awan dan Sistem Terdistribusi',
-    description: 'Mata kuliah ini mendalami arsitektur cloud computing, orkestrasi kontainer, dan skalabilitas sistem terdistribusi.',
-    semester: 1,
-    sks: 3,
-    peserta: 40,
-    jurusan: 'Teknik Informatika',
-    prodi: 'S2 Teknik Komputer',
-  },
-  {
-    code: 'MB201',
-    name: 'Akuntansi Biaya',
-    description: 'Mata kuliah ini membahas perhitungan harga pokok produksi, pengendalian biaya, dan analisis biaya manajerial.',
-    semester: 3,
-    sks: 3,
-    peserta: 80,
-    jurusan: 'Manajemen Bisnis',
-    prodi: 'D3 Akuntansi',
-  },
-  {
-    code: 'MB202',
-    name: 'Manajemen Pemasaran Digital',
-    description: 'Mata kuliah ini mempelajari strategi pemasaran berbasis digital, analisis pasar, dan perilaku konsumen.',
-    semester: 1,
-    sks: 3,
-    peserta: 80,
-    jurusan: 'Manajemen Bisnis',
-    prodi: 'D4 Administrasi Bisnis Terapan',
-  },
-  {
-    code: 'TE201',
-    name: 'Rangkaian Elektronika Dasar',
-    description: 'Mata kuliah ini membahas hukum dasar rangkaian listrik, komponen semikonduktor, dan perancangan rangkaian analog.',
-    semester: 1,
-    sks: 3,
-    peserta: 75,
-    jurusan: 'Teknik Elektro',
-    prodi: 'D3 Teknik Elektronika Manufaktur',
-  },
-  {
-    code: 'TE202',
-    name: 'Sistem Kendali Otomatis',
-    description: 'Mata kuliah ini mempelajari pemodelan sistem kendali, kendali PID, serta implementasi PLC pada otomasi industri.',
-    semester: 3,
-    sks: 3,
-    peserta: 75,
-    jurusan: 'Teknik Elektro',
-    prodi: 'D4 Teknik Mekatronika',
-  },
-  {
-    code: 'TM201',
-    name: 'Gambar Teknik dan CAD',
-    description: 'Mata kuliah ini membahas standar gambar teknik manufaktur dan pemodelan 3D berbantuan perangkat lunak CAD.',
-    semester: 1,
-    sks: 3,
-    peserta: 70,
-    jurusan: 'Teknik Mesin',
-    prodi: 'D3 Teknik Mesin',
-  },
-  {
-    code: 'TM202',
-    name: 'Teknologi Pengelasan Industri',
-    description: 'Mata kuliah ini mendalami prosedur pengelasan, inspeksi sambungan las, dan fabrikasi logam industri.',
-    semester: 3,
-    sks: 3,
-    peserta: 70,
-    jurusan: 'Teknik Mesin',
-    prodi: 'D4 Teknologi Rekayasa Pengelasan dan Fabrikasi',
-  },
-];
+const INITIAL_COURSES = TI_ALL_COURSES.map((c) => ({
+  ...c,
+  peserta: 90,
+}));
 
 const INITIAL_TEACHER_RECAP = [
   {
@@ -304,12 +109,12 @@ const INITIAL_TEACHER_RECAP = [
     nip: '121248',
     status: 'Terisi',
     scores: {
+      'Pengantar Proyek Perangkat Lunak': 6,
+      'Pengantar Teknologi Informasi': 7,
+      'Dasar Pemrograman Web': 7,
+      'Dasar Pemrograman': 8,
       'Statistika': 6,
-      'Pendidikan Kewarganegaraan': 5,
-      'Proyek Inovasi Agile': 7,
-      'Interaksi Manusia Komputer': 8,
-      'Rekayasa Perangkat Lunak Lanjut': 6,
-      'Mata Kuliah Pilihan Web': 7,
+      'Pemrograman Berbasis Objek': 7,
     },
   },
   {
@@ -317,12 +122,12 @@ const INITIAL_TEACHER_RECAP = [
     nip: '119224',
     status: 'Terisi',
     scores: {
+      'Pengantar Proyek Perangkat Lunak': 5,
+      'Pengantar Teknologi Informasi': 6,
+      'Dasar Pemrograman Web': 8,
+      'Dasar Pemrograman': 7,
       'Statistika': 5,
-      'Pendidikan Kewarganegaraan': 4,
-      'Proyek Inovasi Agile': 8,
-      'Interaksi Manusia Komputer': 6,
-      'Rekayasa Perangkat Lunak Lanjut': 5,
-      'Mata Kuliah Pilihan Web': 6,
+      'Pemrograman Berbasis Objek': 6,
     },
   },
   {
@@ -336,12 +141,12 @@ const INITIAL_TEACHER_RECAP = [
     nip: '125359',
     status: 'Terisi',
     scores: {
+      'Pengantar Proyek Perangkat Lunak': 5,
+      'Pengantar Teknologi Informasi': 6,
+      'Dasar Pemrograman Web': 6,
+      'Dasar Pemrograman': 7,
       'Statistika': 4,
-      'Pendidikan Kewarganegaraan': 6,
-      'Proyek Inovasi Agile': 5,
-      'Interaksi Manusia Komputer': 7,
-      'Rekayasa Perangkat Lunak Lanjut': 6,
-      'Mata Kuliah Pilihan Web': 5,
+      'Pemrograman Berbasis Objek': 6,
     },
   },
 ];
@@ -388,34 +193,111 @@ async function seedTu() {
       }
     }
 
-    // 1. Seed mata_kuliah (kurikulum KPS)
-    for (const c of INITIAL_COURSES) {
+    // Ensure sort_order column & composite unique index on mata_kuliah
+    const [sortCols] = await pool.query("SHOW COLUMNS FROM mata_kuliah LIKE 'sort_order'");
+    if (sortCols.length === 0) {
+      await pool.query('ALTER TABLE mata_kuliah ADD COLUMN sort_order INT NOT NULL DEFAULT 0 AFTER curriculum');
+    }
+
+    const [uniqueIndexes] = await pool.query(
+      'SHOW INDEX FROM mata_kuliah WHERE Non_unique = 0'
+    );
+    const indexesByName = new Map();
+    for (const idx of uniqueIndexes) {
+      if (!indexesByName.has(idx.Key_name)) {
+        indexesByName.set(idx.Key_name, []);
+      }
+      indexesByName.get(idx.Key_name).push(idx.Column_name);
+    }
+    for (const [keyName, colNames] of indexesByName.entries()) {
+      if (keyName !== 'PRIMARY' && keyName !== 'uniq_mk_prodi_sem_code_name' && colNames.length === 1 && colNames[0] === 'code') {
+        await pool.query(`ALTER TABLE mata_kuliah DROP INDEX \`${keyName}\``);
+      }
+    }
+    if (!indexesByName.has('uniq_mk_prodi_sem_code_name')) {
       await pool.query(
-        `INSERT INTO mata_kuliah (code, name, description, semester, sks, peserta, jurusan, prodi, academic_year, curriculum)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, '2026/2027', 'Kurikulum 2026')
+        'ALTER TABLE mata_kuliah ADD UNIQUE KEY uniq_mk_prodi_sem_code_name (prodi, academic_year, curriculum, semester, code, name(80))'
+      );
+    }
+
+    // 1. Prune obsolete dummy Jurusan Teknik Informatika 2026/2027 rows safely (respecting any FKs such as nilai_pengajar)
+    const validTiKeys = new Set(
+      TI_ALL_COURSES.map(
+        (c) =>
+          `${c.prodi}||${Number(c.semester)}||${String(c.code).trim().toUpperCase()}||${String(c.name).trim().toLowerCase()}`
+      )
+    );
+    const [existingTiRows] = await pool.query(
+      "SELECT id, prodi, semester, code, name FROM mata_kuliah WHERE jurusan = 'Teknik Informatika' AND academic_year = '2026/2027' AND curriculum = 'Kurikulum 2026'"
+    );
+    const obsoleteTiIds = existingTiRows
+      .filter((row) => {
+        const key = `${row.prodi}||${Number(row.semester)}||${String(row.code).trim().toUpperCase()}||${String(row.name).trim().toLowerCase()}`;
+        return !validTiKeys.has(key);
+      })
+      .map((row) => row.id);
+
+    if (obsoleteTiIds.length > 0) {
+      const [npTables] = await pool.query("SHOW TABLES LIKE 'nilai_pengajar'");
+      if (npTables.length > 0) {
+        await pool.query('DELETE FROM nilai_pengajar WHERE mata_kuliah_id IN (?)', [obsoleteTiIds]);
+      }
+      await pool.query('DELETE FROM mata_kuliah WHERE id IN (?)', [obsoleteTiIds]);
+    }
+
+    // Remove dummy placeholder courses for jurusans without official curricula yet (MB, TM, TE)
+    const [otherDummyRows] = await pool.query(
+      "SELECT id FROM mata_kuliah WHERE jurusan IN ('Manajemen Bisnis', 'Teknik Mesin', 'Teknik Elektro') AND code IN ('MB201','MB202','TE201','TE202','TM201','TM202')"
+    );
+    if (otherDummyRows.length > 0) {
+      const otherIds = otherDummyRows.map((r) => r.id);
+      const [npTables] = await pool.query("SHOW TABLES LIKE 'nilai_pengajar'");
+      if (npTables.length > 0) {
+        await pool.query('DELETE FROM nilai_pengajar WHERE mata_kuliah_id IN (?)', [otherIds]);
+      }
+      await pool.query('DELETE FROM mata_kuliah WHERE id IN (?)', [otherIds]);
+    }
+
+    // Seed mata_kuliah (kurikulum KPS)
+    for (const c of INITIAL_COURSES) {
+      const teoriVal = Number.isFinite(Number(c.teori)) ? Number(c.teori) : 14;
+      const praktikVal = Number.isFinite(Number(c.praktik)) ? Number(c.praktik) : 14;
+      await pool.query(
+        `INSERT INTO mata_kuliah (code, name, description, semester, sks, sesi_teori, sesi_praktik, teori_luring, praktik_luring, peserta, jurusan, prodi, academic_year, curriculum, sort_order)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '2026/2027', 'Kurikulum 2026', ?)
          ON DUPLICATE KEY UPDATE
            name = VALUES(name),
            description = VALUES(description),
            semester = VALUES(semester),
            sks = VALUES(sks),
+           sesi_teori = VALUES(sesi_teori),
+           sesi_praktik = VALUES(sesi_praktik),
+           teori_luring = VALUES(teori_luring),
+           praktik_luring = VALUES(praktik_luring),
            peserta = VALUES(peserta),
            jurusan = VALUES(jurusan),
-           prodi = VALUES(prodi)`,
+           prodi = VALUES(prodi),
+           sort_order = VALUES(sort_order)`,
         [
           c.code,
           c.name,
           c.description,
           c.semester,
           c.sks,
+          teoriVal,
+          praktikVal,
+          teoriVal,
+          praktikVal,
           c.peserta,
           c.jurusan || 'Teknik Informatika',
           c.prodi || 'D3 Teknik Informatika',
+          c.sortOrder || 0,
         ]
       );
     }
 
     const [courseRows] = await pool.query(
-      "SELECT id, code, name, semester, sks, description FROM mata_kuliah WHERE jurusan = 'Teknik Informatika' AND prodi = 'D3 Teknik Informatika'"
+      "SELECT id, code, name, semester, sks, description FROM mata_kuliah WHERE jurusan = 'Teknik Informatika' AND prodi = 'D3 Teknik Informatika' ORDER BY sort_order ASC, id ASC"
     );
 
     // 2. Seed initial forms only if table is empty
@@ -461,7 +343,7 @@ async function seedTu() {
         );
         const userId = uRows[0]?.id || null;
 
-        for (const c of INITIAL_COURSES.filter((item) => item.prodi === 'D3 Teknik Informatika')) {
+        for (const c of INITIAL_COURSES.filter((item) => item.prodi === 'D3 Teknik Informatika' && item.semester % 2 !== 0)) {
           const score = lecturer.scores ? lecturer.scores[c.name] : null;
           await pool.query(
             `INSERT INTO nilai_kompetensi_pengajar
