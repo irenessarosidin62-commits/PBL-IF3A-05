@@ -1,11 +1,14 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Download, Loader2 } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import SekjurNavbar from '../../components/sekjur/SekjurNavbar';
 import SekjurSidebar from '../../components/sekjur/SekjurSidebar';
 import SekjurSelectDropdown from '../../components/sekjur/SekjurSelectDropdown';
 import Toast from '../../components/common/Toast';
+import PageHeader from '../../components/common/PageHeader';
+import { EksporExcelButton } from '../../components/common/ExcelButton';
 import { useAuth } from '../../context/AuthContext';
+import { getUserPageSubtitle } from '../../utils/userDisplay';
 import {
   ACADEMIC_YEARS,
   SEMESTERS,
@@ -285,19 +288,13 @@ const RekapKompetensiSekjurPage = () => {
         />
 
         {/* Konten Utama (mode baca saja, mengikuti struktur Rekap Kompetensi TU) */}
-        <main className="flex-1 min-w-0 transition-all duration-300 ease-in-out pl-4 pr-6 sm:pl-6 sm:pr-10 lg:pl-8 lg:pr-12 py-6 sm:py-8 w-full">
-          <div className="w-full">
-            {/* 1. Header Halaman (sama dengan TU) */}
-            <div className="mb-6">
-              <h2 className="text-[26px] sm:text-[28px] font-bold text-navy leading-tight">
-                Rekap Kompetensi
-              </h2>
-              <p className="text-[14px] sm:text-[15px] text-slate mt-1 font-normal">
-                Periksa hasil pengisian Dosen Jurusan{' '}
-                <span className="font-semibold text-ink">{userJurusan}</span>{' '}
-                per program studi, periode, dan peran.
-              </p>
-            </div>
+        <main className="flex-1 min-w-0 transition-all duration-[380ms] ease-[cubic-bezier(0.22,1,0.36,1)] px-4 sm:px-6 lg:px-8 py-6 sm:py-8 w-full">
+          <div className="w-full max-w-[1400px] mx-auto animate-page-enter">
+            {/* 1. Header Halaman */}
+            <PageHeader
+              title="Rekap Kompetensi"
+              subtitle={getUserPageSubtitle(user, 'Sekretaris Jurusan')}
+            />
 
             {/* 2. Baris Filter (1 baris) & Tombol Ekspor Excel */}
             <div className="flex flex-col xl:flex-row xl:items-end justify-between gap-4 mb-6">
@@ -313,7 +310,7 @@ const RekapKompetensiSekjurPage = () => {
                     setOpenDropdown((prev) => (prev === 'prodi' ? null : 'prodi'))
                   }
                   onCloseDropdown={() => setOpenDropdown(null)}
-                  buttonWidthClass="w-full sm:w-[235px]"
+                  buttonWidthClass="w-full sm:w-[215px]"
                 />
                 <SekjurSelectDropdown
                   id="rekap-sekjur-tahun"
@@ -326,7 +323,7 @@ const RekapKompetensiSekjurPage = () => {
                     setOpenDropdown((prev) => (prev === 'tahun' ? null : 'tahun'))
                   }
                   onCloseDropdown={() => setOpenDropdown(null)}
-                  buttonWidthClass="w-full sm:w-[200px]"
+                  buttonWidthClass="w-full sm:w-[165px] xl:w-[185px]"
                 />
                 <SekjurSelectDropdown
                   id="rekap-sekjur-semester"
@@ -341,7 +338,7 @@ const RekapKompetensiSekjurPage = () => {
                     )
                   }
                   onCloseDropdown={() => setOpenDropdown(null)}
-                  buttonWidthClass="w-full sm:w-[200px]"
+                  buttonWidthClass="w-full sm:w-[155px] xl:w-[175px]"
                 />
                 <SekjurSelectDropdown
                   id="rekap-sekjur-kurikulum"
@@ -356,18 +353,15 @@ const RekapKompetensiSekjurPage = () => {
                     )
                   }
                   onCloseDropdown={() => setOpenDropdown(null)}
-                  buttonWidthClass="w-full sm:w-[200px]"
+                  buttonWidthClass="w-full sm:w-[175px] xl:w-[195px]"
                 />
               </div>
 
-              <button
-                type="button"
+              <EksporExcelButton
+                size="lg"
+                className="self-start xl:self-auto"
                 onClick={handleExport}
-                className="h-[44px] px-6 bg-amber hover:bg-[#FFBA3D] active:scale-[0.98] text-amber-ink font-bold text-[14px] rounded-[10px] transition-all duration-200 cursor-pointer self-start xl:self-auto shrink-0 shadow-xs focus:outline-none focus:ring-2 focus:ring-amber inline-flex items-center justify-center gap-2"
-              >
-                <Download size={16} strokeWidth={2.4} />
-                <span>Ekspor Excel</span>
-              </button>
+              />
             </div>
 
             {/* 3. Tab Rekap Kompetensi */}
@@ -414,18 +408,18 @@ const RekapKompetensiSekjurPage = () => {
               ) : (
                 <div className="overflow-x-auto">
                   {activeTab === 'Dosen pengajar' ? (
-                    <table className="w-full text-left border-collapse min-w-[800px]">
+                    <table className="w-full text-left border-collapse min-w-[680px] lg:min-w-0">
                       <thead>
                         <tr className="border-b border-line bg-white text-slate">
                           <th
                             scope="col"
-                            className="py-3.5 px-4 text-[13px] font-bold text-center whitespace-nowrap w-14"
+                            className="py-3.5 px-2.5 xl:px-3 text-[12px] xl:text-[12.5px] font-bold text-center whitespace-nowrap w-10 xl:w-12"
                           >
                             No
                           </th>
                           <th
                             scope="col"
-                            className="py-3.5 px-6 text-[13px] font-bold whitespace-nowrap"
+                            className="py-3.5 px-3 xl:px-4 text-[12px] xl:text-[12.5px] font-bold whitespace-nowrap"
                           >
                             Dosen
                           </th>
@@ -433,20 +427,20 @@ const RekapKompetensiSekjurPage = () => {
                             <th
                               key={course}
                               scope="col"
-                              className="py-3.5 px-4 text-[13px] font-bold text-center whitespace-nowrap"
+                              className="py-3 px-2 xl:px-2.5 text-[11.5px] xl:text-[12.5px] font-bold text-center leading-snug align-middle"
                             >
                               {course}
                             </th>
                           ))}
                           <th
                             scope="col"
-                            className="py-3.5 px-5 text-[13px] font-bold text-center whitespace-nowrap"
+                            className="py-3.5 px-2.5 xl:px-3 text-[12px] xl:text-[12.5px] font-bold text-center whitespace-nowrap"
                           >
                             Rata-rata
                           </th>
                           <th
                             scope="col"
-                            className="py-3.5 px-6 text-[13px] font-bold text-center whitespace-nowrap"
+                            className="py-3.5 px-3 xl:px-4 text-[12px] xl:text-[12.5px] font-bold text-center whitespace-nowrap"
                           >
                             Status
                           </th>
@@ -475,14 +469,14 @@ const RekapKompetensiSekjurPage = () => {
                                 key={row.id || index}
                                 className="hover:bg-slate/5 transition-colors"
                               >
-                                <td className="py-4 px-4 text-center text-[14px] font-semibold text-slate whitespace-nowrap">
+                                <td className="py-3.5 px-2.5 xl:px-3 text-center text-[13.5px] font-semibold text-slate whitespace-nowrap">
                                   {index + 1}
                                 </td>
 
-                                <td className="py-4 px-6 whitespace-nowrap">
+                                <td className="py-3.5 px-3 xl:px-4 whitespace-nowrap">
                                   <span
                                     title={row.name || lecturerCode}
-                                    className="text-[14px] font-bold text-ink leading-tight"
+                                    className="text-[13.5px] font-bold text-ink leading-tight"
                                   >
                                     {lecturerCode}
                                   </span>
@@ -497,7 +491,7 @@ const RekapKompetensiSekjurPage = () => {
                                   return (
                                     <td
                                       key={course}
-                                      className={`py-4 px-4 text-center text-[14px] ${getTeacherScoreColor(
+                                      className={`py-3.5 px-2 xl:px-2.5 text-center text-[13.5px] ${getTeacherScoreColor(
                                         val
                                       )}`}
                                     >
@@ -506,17 +500,17 @@ const RekapKompetensiSekjurPage = () => {
                                   );
                                 })}
 
-                                <td className="py-4 px-5 text-center text-[14px] font-bold text-ink">
+                                <td className="py-3.5 px-2.5 xl:px-3 text-center text-[13.5px] font-bold text-ink whitespace-nowrap">
                                   {avg !== '-' ? avg : '–'}
                                 </td>
 
-                                <td className="py-4 px-6 text-center whitespace-nowrap">
+                                <td className="py-3.5 px-3 xl:px-4 text-center whitespace-nowrap">
                                   {isFilled ? (
-                                    <span className="inline-flex px-3 py-1 bg-success-bg text-success-text text-[12px] font-semibold rounded-full">
+                                    <span className="inline-flex px-2.5 py-1 bg-success-bg text-success-text text-[12px] font-semibold rounded-full">
                                       Terisi
                                     </span>
                                   ) : (
-                                    <span className="inline-flex px-3 py-1 bg-warning-bg text-warning-text text-[12px] font-semibold rounded-full">
+                                    <span className="inline-flex px-2.5 py-1 bg-warning-bg text-warning-text text-[12px] font-semibold rounded-full">
                                       Belum menginput
                                     </span>
                                   )}
@@ -528,18 +522,18 @@ const RekapKompetensiSekjurPage = () => {
                       </tbody>
                     </table>
                   ) : (
-                    <table className="w-full text-left border-collapse min-w-[800px]">
+                    <table className="w-full text-left border-collapse min-w-[680px] lg:min-w-0">
                       <thead>
                         <tr className="border-b border-line bg-white text-slate">
                           <th
                             scope="col"
-                            className="py-3.5 px-4 text-[13px] font-bold text-center whitespace-nowrap w-14"
+                            className="py-3.5 px-2.5 xl:px-3 text-[12px] xl:text-[12.5px] font-bold text-center whitespace-nowrap w-10 xl:w-12"
                           >
                             No
                           </th>
                           <th
                             scope="col"
-                            className="py-3.5 px-6 text-[13px] font-bold whitespace-nowrap"
+                            className="py-3.5 px-3 xl:px-4 text-[12px] xl:text-[12.5px] font-bold whitespace-nowrap"
                           >
                             Dosen
                           </th>
@@ -547,20 +541,20 @@ const RekapKompetensiSekjurPage = () => {
                             <th
                               key={col.key}
                               scope="col"
-                              className="py-3.5 px-4 text-[13px] font-bold text-center whitespace-nowrap"
+                              className="py-3 px-2 xl:px-2.5 text-[11.5px] xl:text-[12.5px] font-bold text-center leading-snug align-middle"
                             >
                               {col.label}
                             </th>
                           ))}
                           <th
                             scope="col"
-                            className="py-3.5 px-5 text-[13px] font-bold text-center whitespace-nowrap"
+                            className="py-3.5 px-2.5 xl:px-3 text-[12px] xl:text-[12.5px] font-bold text-center whitespace-nowrap"
                           >
                             Rata-rata
                           </th>
                           <th
                             scope="col"
-                            className="py-3.5 px-6 text-[13px] font-bold text-center whitespace-nowrap"
+                            className="py-3.5 px-3 xl:px-4 text-[12px] xl:text-[12.5px] font-bold text-center whitespace-nowrap"
                           >
                             Status
                           </th>
@@ -594,14 +588,14 @@ const RekapKompetensiSekjurPage = () => {
                                 key={row.id || index}
                                 className="hover:bg-slate/5 transition-colors"
                               >
-                                <td className="py-4 px-4 text-center text-[14px] font-semibold text-slate whitespace-nowrap">
+                                <td className="py-3.5 px-2.5 xl:px-3 text-center text-[13.5px] font-semibold text-slate whitespace-nowrap">
                                   {index + 1}
                                 </td>
 
-                                <td className="py-4 px-6 whitespace-nowrap">
+                                <td className="py-3.5 px-3 xl:px-4 whitespace-nowrap">
                                   <span
                                     title={row.name || lecturerCode}
-                                    className="text-[14px] font-bold text-ink leading-tight"
+                                    className="text-[13.5px] font-bold text-ink leading-tight"
                                   >
                                     {lecturerCode}
                                   </span>
@@ -617,7 +611,7 @@ const RekapKompetensiSekjurPage = () => {
                                   return (
                                     <td
                                       key={col.key}
-                                      className={`py-4 px-4 text-center text-[14px] ${getAdvisorScoreColor(
+                                      className={`py-3.5 px-2 xl:px-2.5 text-center text-[13.5px] ${getAdvisorScoreColor(
                                         val
                                       )}`}
                                     >
@@ -626,21 +620,21 @@ const RekapKompetensiSekjurPage = () => {
                                   );
                                 })}
 
-                                <td className="py-4 px-5 text-center text-[14px] font-bold text-ink">
+                                <td className="py-3.5 px-2.5 xl:px-3 text-center text-[13.5px] font-bold text-ink whitespace-nowrap">
                                   {avg !== '-' ? avg : '–'}
                                 </td>
 
-                                <td className="py-4 px-6 text-center whitespace-nowrap">
+                                <td className="py-3.5 px-3 xl:px-4 text-center whitespace-nowrap">
                                   {nonPermanent ? (
-                                    <span className="inline-flex px-3 py-1 bg-slate/10 text-slate text-[12px] font-semibold rounded-full">
+                                    <span className="inline-flex px-2.5 py-1 bg-slate/10 text-slate text-[12px] font-semibold rounded-full">
                                       Tidak mengisi
                                     </span>
                                   ) : isFilled ? (
-                                    <span className="inline-flex px-3 py-1 bg-success-bg text-success-text text-[12px] font-semibold rounded-full">
+                                    <span className="inline-flex px-2.5 py-1 bg-success-bg text-success-text text-[12px] font-semibold rounded-full">
                                       Terisi
                                     </span>
                                   ) : (
-                                    <span className="inline-flex px-3 py-1 bg-warning-bg text-warning-text text-[12px] font-semibold rounded-full">
+                                    <span className="inline-flex px-2.5 py-1 bg-warning-bg text-warning-text text-[12px] font-semibold rounded-full">
                                       Belum menginput
                                     </span>
                                   )}

@@ -1,4 +1,5 @@
 import * as XLSX from 'xlsx';
+import { TI_COURSES_BY_PRODI, TI_PRODIS } from '../../constants/tiCoursesCatalog';
 
 export const CLASS_KEYS = ['A', 'B', 'C', 'D', 'E', 'Batamindo'];
 export const REGULAR_CLASS_KEYS = ['A', 'B', 'C', 'D'];
@@ -49,7 +50,7 @@ const emptyExtraClasses = {
   Batamindo: { teori: null, praktik: null }
 };
 
-export const INITIAL_DISTRIBUSI_COURSES = [
+const BASE_PRESET_DISTRIBUSI_COURSES = [
   // Teknik Informatika (12 MK sesuai referensi)
   {
     id: 1,
@@ -480,6 +481,65 @@ export const INITIAL_DISTRIBUSI_COURSES = [
     recommendedE: { teori: 'HW', praktik: 'SS' }
   }
 ];
+
+const BASE_TI_D3_PRESETS = BASE_PRESET_DISTRIBUSI_COURSES.filter(
+  (c) => c.prodi === 'Teknik Informatika'
+);
+const D3_TI_PRESET_BY_KEY = new Map(
+  BASE_TI_D3_PRESETS.map((c) => [`${c.code}::${c.name}`, c])
+);
+
+const DEFAULT_SLOT_LECTURERS = ['DW', 'SS', 'ND', 'YR', 'HW', 'NZ'];
+
+export const INITIAL_DISTRIBUSI_COURSES = TI_PRODIS.flatMap((prodi, prodiIdx) => {
+  const oddCourses = (TI_COURSES_BY_PRODI[prodi] || []).filter(
+    (c) => Number(c.semester) % 2 !== 0
+  );
+  return oddCourses.map((c, idx) => {
+    const preset =
+      prodi === 'D3 Teknik Informatika'
+        ? D3_TI_PRESET_BY_KEY.get(`${c.code}::${c.name}`)
+        : null;
+    if (preset) {
+      return {
+        ...preset,
+        prodi: 'D3 Teknik Informatika',
+        semester: c.semester,
+        sks: c.sks,
+        sksTeori: c.teori,
+        sksPraktikum: c.praktik
+      };
+    }
+    const lec = DEFAULT_SLOT_LECTURERS[idx % DEFAULT_SLOT_LECTURERS.length];
+    const hasTeori = Number(c.teori) > 0;
+    const hasPraktik = Number(c.praktik) > 0;
+    return {
+      id: (prodiIdx + 1) * 100 + idx + 1,
+      prodi,
+      semester: c.semester,
+      code: c.code,
+      name: c.name,
+      teoriKelas: hasTeori ? Number(c.teori) : 0,
+      teoriOnline: 0,
+      praktikJam: hasPraktik ? Number(c.praktik) * 2 : 0,
+      sks: c.sks,
+      sksTeori: Number(c.teori) || 0,
+      sksPraktikum: Number(c.praktik) || 0,
+      koord: lec,
+      classes: {
+        A: { teori: hasTeori ? lec : null, praktik: hasPraktik ? lec : null },
+        B: { teori: hasTeori ? lec : null, praktik: hasPraktik ? lec : null },
+        C: { teori: null, praktik: null },
+        D: { teori: null, praktik: null },
+        ...emptyExtraClasses
+      },
+      recommendedE: {
+        teori: hasTeori ? lec : null,
+        praktik: hasPraktik ? lec : null
+      }
+    };
+  });
+});
 
 export const getCourseTotalTeoriJam = (course) =>
   Number(course?.teoriKelas || 0) + Number(course?.teoriOnline || 0);

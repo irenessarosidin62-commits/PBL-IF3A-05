@@ -1,10 +1,13 @@
 import React, { useState, useMemo } from 'react';
-import { Download, Upload, Plus, X } from 'lucide-react';
+import { Plus, X } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import SekjurNavbar from '../../components/sekjur/SekjurNavbar';
 import SekjurSidebar from '../../components/sekjur/SekjurSidebar';
 import SekjurFilterBar from '../../components/sekjur/SekjurFilterBar';
 import Toast from '../../components/common/Toast';
+import PageHeader from '../../components/common/PageHeader';
+import { ImporExcelButton, EksporExcelButton } from '../../components/common/ExcelButton';
+import { getUserPageSubtitle } from '../../utils/userDisplay';
 import {
   loadStoredDosenWali,
   saveStoredDosenWali,
@@ -31,9 +34,6 @@ const STATUS_BADGE_CLASSES = {
 
 const PemetaanDosenWaliPage = () => {
   const { user } = useAuth();
-  const userName = user?.name || 'Qeysha Nadine';
-  const userRole =
-    user?.role === 'Sekjur' || !user ? 'Sekretaris Jurusan' : user.role;
   const userJurusan = user?.jurusan || extractJurusanFromUnit(user?.unit);
 
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
@@ -61,7 +61,7 @@ const PemetaanDosenWaliPage = () => {
 
   // Scoped lecturers & classes for active Tahun Ajaran + Prodi filter
   const visibleLecturers = useMemo(() => {
-    if (!isTahunActive) return [];
+    if (!isTahunActive || userJurusan !== 'Teknik Informatika') return [];
 
     return lecturers
       .map((dosen) => {
@@ -87,7 +87,7 @@ const PemetaanDosenWaliPage = () => {
 
   // Dynamic Summary KPI metrics
   const summary = useMemo(() => {
-    if (!isTahunActive) {
+    if (!isTahunActive || userJurusan !== 'Teknik Informatika') {
       return {
         activeDosenCount: 0,
         activeClassesCount: 0,
@@ -96,7 +96,7 @@ const PemetaanDosenWaliPage = () => {
       };
     }
     return computeDosenWaliSummary(lecturers, selectedProdi);
-  }, [lecturers, selectedProdi, isTahunActive]);
+  }, [userJurusan, lecturers, selectedProdi, isTahunActive]);
 
   // Handlers
   const handleAssignSubmit = ({ prodi, angkatan, kelas, lecturerId }) => {
@@ -198,29 +198,25 @@ const PemetaanDosenWaliPage = () => {
           onSelectMenu={(menuId) => setActiveMenu(menuId)}
         />
 
-        <main className="flex-1 min-w-0 transition-all duration-300 ease-in-out pl-4 pr-6 sm:pl-6 sm:pr-10 lg:pl-8 lg:pr-12 py-6 sm:py-8 w-full">
-          <div className="w-full max-w-[1240px] mx-auto space-y-6">
+        <main className="flex-1 min-w-0 transition-all duration-[380ms] ease-[cubic-bezier(0.22,1,0.36,1)] pl-4 pr-6 sm:pl-6 sm:pr-10 lg:pl-8 lg:pr-12 py-6 sm:py-8 w-full">
+          <div className="w-full max-w-[1240px] mx-auto space-y-6 animate-page-enter">
             {/* Header Row */}
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-              <div>
-                <h2 className="text-2xl sm:text-[27px] font-bold text-[#0A2352] tracking-tight leading-tight">
-                  Pemetaan Dosen Wali
-                </h2>
-                <p className="text-[13px] sm:text-[14px] text-[#51607A] font-medium mt-1">
-                  {userName} • {userRole} Teknik Informatika • Kelas dan kompetensi di halaman ini adalah data contoh
-                </p>
-              </div>
-
-              <SekjurFilterBar
-                selectedTahun={selectedTahun}
-                onTahunChange={setSelectedTahun}
-                selectedProdi={selectedProdi}
-                onProdiChange={setSelectedProdi}
-                jurusan={userJurusan}
-                includeAllProdi
-                hideSemester
-              />
-            </div>
+            <PageHeader
+              title="Pemetaan Dosen Wali"
+              subtitle={getUserPageSubtitle(user, 'Sekretaris Jurusan')}
+              className="mb-0"
+              actions={
+                <SekjurFilterBar
+                  selectedTahun={selectedTahun}
+                  onTahunChange={setSelectedTahun}
+                  selectedProdi={selectedProdi}
+                  onProdiChange={setSelectedProdi}
+                  jurusan={userJurusan}
+                  includeAllProdi
+                  hideSemester
+                />
+              }
+            />
 
             {/* 4 Summary Cards */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -274,27 +270,17 @@ const PemetaanDosenWaliPage = () => {
                   </p>
                 </div>
 
-                {/* Aligned Horizontal Action Row: Import + Export + + Tetapkan Dosen Wali */}
+                {/* Aligned Horizontal Action Row: Impor + Ekspor + + Tetapkan Dosen Wali */}
                 <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-                  <button
-                    type="button"
+                  <ImporExcelButton
                     onClick={() => setIsImportModalOpen(true)}
                     disabled={!isTahunActive}
-                    className="h-[42px] px-4 bg-[#FFB020] hover:bg-[#EAA11A] text-[#0A2352] font-bold text-[13.5px] rounded-[10px] shadow-xs inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    <Upload size={16} strokeWidth={2.3} />
-                    <span>Import Excel</span>
-                  </button>
+                  />
 
-                  <button
-                    type="button"
+                  <EksporExcelButton
                     onClick={handleExportExcel}
                     disabled={!isTahunActive || visibleLecturers.length === 0}
-                    className="h-[42px] px-4 bg-[#FFB020] hover:bg-[#EAA11A] text-[#0A2352] font-bold text-[13.5px] rounded-[10px] shadow-xs inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    <Download size={16} strokeWidth={2.3} />
-                    <span>Export Excel</span>
-                  </button>
+                  />
 
                   <button
                     type="button"

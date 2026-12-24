@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { Download, Upload, Plus, Check, Pencil, Lightbulb } from 'lucide-react';
+import { Plus, Check, Pencil, Lightbulb } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import SekjurNavbar from '../../components/sekjur/SekjurNavbar';
 import SekjurSidebar from '../../components/sekjur/SekjurSidebar';
@@ -7,6 +7,9 @@ import SekjurFilterBar from '../../components/sekjur/SekjurFilterBar';
 import AssignDosenKelasDialog from '../../components/sekjur/AssignDosenKelasDialog';
 import DistribusiImportDialog from '../../components/sekjur/DistribusiImportDialog';
 import Toast from '../../components/common/Toast';
+import PageHeader from '../../components/common/PageHeader';
+import { ImporExcelButton, EksporExcelButton } from '../../components/common/ExcelButton';
+import { getUserPageSubtitle } from '../../utils/userDisplay';
 import {
   CLASS_KEYS,
   REGULAR_CLASS_KEYS,
@@ -96,10 +99,6 @@ const SlotRow = ({
 
 const DistribusiBebanPage = () => {
   const { user } = useAuth();
-  const userName = user?.name || 'Qeysha Nadine';
-  const userNik = user?.nik || user?.nip || 'sekjur123';
-  const userRole =
-    user?.role === 'Sekjur' || !user ? 'Sekretaris Jurusan' : user.role;
   const userJurusan =
     user?.jurusan || extractJurusanFromUnit(user?.unit || user?.prodi);
 
@@ -141,10 +140,10 @@ const DistribusiBebanPage = () => {
     selectedTahun === '2026/2027' && selectedSemester === 'Ganjil';
 
   const currentCourses = useMemo(() => {
-    if (!isPeriodActive) return [];
+    if (!isPeriodActive || userJurusan !== 'Teknik Informatika') return [];
     if (selectedProdi === 'Semua Prodi') return courses;
     return courses.filter((c) => isSameProdi(c.prodi, selectedProdi));
-  }, [courses, selectedProdi, isPeriodActive]);
+  }, [userJurusan, courses, selectedProdi, isPeriodActive]);
 
   const availableSemesters = useMemo(
     () =>
@@ -493,30 +492,26 @@ const DistribusiBebanPage = () => {
           onSelectMenu={(menuId) => setActiveMenu(menuId)}
         />
 
-        <main className="flex-1 min-w-0 transition-all duration-300 ease-in-out pl-4 pr-6 sm:pl-6 sm:pr-10 lg:pl-8 lg:pr-12 py-6 sm:py-8 w-full">
-          <div className="w-full max-w-[1240px] mx-auto space-y-5">
+        <main className="flex-1 min-w-0 transition-all duration-[380ms] ease-[cubic-bezier(0.22,1,0.36,1)] pl-4 pr-6 sm:pl-6 sm:pr-10 lg:pl-8 lg:pr-12 py-6 sm:py-8 w-full">
+          <div className="w-full max-w-[1240px] mx-auto space-y-5 animate-page-enter">
             {/* Page Header & Top Filter Dropdowns */}
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-              <div>
-                <h2 className="text-2xl sm:text-[27px] font-bold text-[#0A2352] tracking-tight leading-tight">
-                  Distribusi Beban Pengajar
-                </h2>
-                <p className="text-[13px] sm:text-[14px] text-[#51607A] font-medium mt-1">
-                  {userName} • {userRole} {selectedProdi} • NIP {userNik}
-                </p>
-              </div>
-
-              <SekjurFilterBar
-                selectedTahun={selectedTahun}
-                onTahunChange={setSelectedTahun}
-                selectedSemester={selectedSemester}
-                onSemesterChange={setSelectedSemester}
-                selectedProdi={selectedProdi}
-                onProdiChange={handleProdiChange}
-                jurusan={userJurusan}
-                includeAllProdi
-              />
-            </div>
+            <PageHeader
+              title="Distribusi Beban Pengajar"
+              subtitle={getUserPageSubtitle(user, 'Sekretaris Jurusan')}
+              className="mb-0"
+              actions={
+                <SekjurFilterBar
+                  selectedTahun={selectedTahun}
+                  onTahunChange={setSelectedTahun}
+                  selectedSemester={selectedSemester}
+                  onSemesterChange={setSelectedSemester}
+                  selectedProdi={selectedProdi}
+                  onProdiChange={handleProdiChange}
+                  jurusan={userJurusan}
+                  includeAllProdi
+                />
+              }
+            />
 
             {/* 4-Step Horizontal Stepper */}
             <section className="bg-white rounded-[14px] border border-[#D8E0EE] px-5 py-4 shadow-[0_2px_10px_rgba(10,35,82,0.03)]">
@@ -668,25 +663,17 @@ const DistribusiBebanPage = () => {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2.5 shrink-0 self-start">
-                  <button
-                    type="button"
+                  <ImporExcelButton
+                    size="sm"
                     onClick={() => setIsImportOpen(true)}
                     disabled={!isPeriodActive || currentCourses.length === 0}
-                    className="h-[38px] px-4 bg-[#FFB020] hover:bg-[#EAA11A] text-[#0A2352] font-bold text-[13px] rounded-[9px] shadow-xs inline-flex items-center gap-2 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    <Upload size={15} strokeWidth={2.4} />
-                    <span>Import Excel</span>
-                  </button>
+                  />
 
-                  <button
-                    type="button"
+                  <EksporExcelButton
+                    size="sm"
                     onClick={handleExportExcel}
                     disabled={!isPeriodActive || filteredCourses.length === 0}
-                    className="h-[38px] px-4 bg-[#FFB020] hover:bg-[#EAA11A] text-[#0A2352] font-bold text-[13px] rounded-[9px] shadow-xs inline-flex items-center gap-2 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    <Download size={15} strokeWidth={2.4} />
-                    <span>Ekspor Excel</span>
-                  </button>
+                  />
                 </div>
               </div>
 

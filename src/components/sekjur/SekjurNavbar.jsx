@@ -1,16 +1,11 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Menu, LogOut } from 'lucide-react';
+import { LogOut } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import SidebarToggleButton from '../common/SidebarToggleButton';
+import NavbarProfileButton from '../common/NavbarProfileButton';
+import { getUserInitials } from '../../utils/userDisplay';
 import logo from '../../assets/logo.png';
-
-const getInitials = (name) => {
-  if (!name || typeof name !== 'string') return 'QN';
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return 'QN';
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-};
 
 const SekjurNavbar = ({ isSidebarOpen, onToggleSidebar }) => {
   const { user, logout } = useAuth();
@@ -21,8 +16,8 @@ const SekjurNavbar = ({ isSidebarOpen, onToggleSidebar }) => {
   const userName = user?.name || 'Qeysha Nadine';
   const userNik = user?.nik || user?.nip || '122288';
   const userRole = user?.role === 'Sekjur' || !user ? 'Sekretaris Jurusan' : user.role;
-  const userProdi = user?.prodi || 'Program Studi Teknik Informatika';
-  const userInitials = getInitials(userName);
+  const userProdi = user?.prodi || (user?.jurusan ? `Jurusan ${user.jurusan}` : 'Jurusan Teknik Informatika');
+  const userInitials = getUserInitials(userName, 'SJ');
 
   // Close profile dropdown when clicking outside or pressing Escape
   useEffect(() => {
@@ -78,41 +73,25 @@ const SekjurNavbar = ({ isSidebarOpen, onToggleSidebar }) => {
             </div>
           </div>
 
-          {/* Hamburger toggle button */}
-          <button
-            type="button"
+          <SidebarToggleButton
+            isOpen={isSidebarOpen}
             onClick={onToggleSidebar}
-            className="p-2 rounded-lg text-white/90 hover:text-white hover:bg-white/10 transition-colors focus:outline-none focus:ring-2 focus:ring-[#FFB020] cursor-pointer ml-1 sm:ml-2"
-            aria-label={isSidebarOpen ? 'Tutup menu sidebar' : 'Buka menu sidebar'}
-            title={isSidebarOpen ? 'Sembunyikan Sidebar' : 'Tampilkan Sidebar'}
-          >
-            <Menu size={22} />
-          </button>
+            className="ml-1 sm:ml-2"
+          />
         </div>
 
         {/* Right: User Profile Pill */}
         <div className="relative mr-2 sm:mr-4 md:mr-6" ref={profileRef}>
-          <button
-            type="button"
+          <NavbarProfileButton
+            initials={userInitials}
+            isOpen={isProfileOpen}
             onClick={() => setIsProfileOpen(!isProfileOpen)}
-            className="flex items-center gap-2.5 bg-white/10 hover:bg-white/15 border border-white/15 pl-1.5 pr-4 py-1.5 rounded-full transition-all focus:outline-none focus:ring-2 focus:ring-[#1B4FD8] focus:ring-offset-2 focus:ring-offset-[#0A2352] cursor-pointer"
-            aria-expanded={isProfileOpen}
-            aria-haspopup="true"
-            title="Menu Profil"
-          >
-            {/* Avatar Circle with Dynamic Initials */}
-            <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#FFB020] text-[#0A2352] font-bold text-xs sm:text-[13px] flex items-center justify-center shrink-0 shadow-inner">
-              {userInitials}
-            </div>
-            <span className="text-[13px] sm:text-[14px] font-semibold text-white tracking-wide">
-              Profil Saya
-            </span>
-          </button>
+          />
 
           {/* Profile Dropdown Popover */}
           {isProfileOpen && (
             <div
-              className="absolute right-0 mt-2.5 w-72 bg-white border border-[#D8E0EE] rounded-[14px] p-5 shadow-2xl z-50 animate-in fade-in zoom-in-95 text-[#0F1B33]"
+              className="absolute right-0 mt-2.5 w-72 bg-white border border-[#D8E0EE] rounded-[14px] p-5 shadow-2xl z-50 animate-scale-up origin-top-right text-[#0F1B33]"
               role="menu"
             >
               <div className="flex items-center gap-3 pb-3 border-b border-[#E2E8F0]">
@@ -139,10 +118,10 @@ const SekjurNavbar = ({ isSidebarOpen, onToggleSidebar }) => {
                 <button
                   type="button"
                   onClick={handleLogout}
-                  className="w-full flex items-center justify-center gap-2 bg-[#FEE4E2] hover:bg-[#FECDCA] text-[#B42318] font-semibold py-2.5 px-4 rounded-[10px] text-[13px] transition-colors focus:outline-none focus:ring-2 focus:ring-[#B42318] cursor-pointer"
+                  className="w-full flex items-center justify-center gap-2 bg-[#FEE4E2] hover:bg-[#FECDCA] text-danger font-semibold py-2.5 px-4 rounded-[10px] text-[14px] transition-colors focus:outline-none focus:ring-2 focus:ring-danger cursor-pointer"
                   role="menuitem"
                 >
-                  <LogOut size={15} strokeWidth={2.2} />
+                  <LogOut size={16} strokeWidth={2.2} />
                   <span>Keluar</span>
                 </button>
               </div>

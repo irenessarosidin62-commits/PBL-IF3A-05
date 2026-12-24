@@ -1,9 +1,12 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { Plus, Upload, Download, ChevronDown } from 'lucide-react';
+import { Plus, ChevronDown } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import SekjurNavbar from '../../components/sekjur/SekjurNavbar';
 import SekjurSidebar from '../../components/sekjur/SekjurSidebar';
 import Toast from '../../components/common/Toast';
+import PageHeader from '../../components/common/PageHeader';
+import { ImporExcelButton, EksporExcelButton } from '../../components/common/ExcelButton';
+import { getUserPageSubtitle } from '../../utils/userDisplay';
 import {
   ProdiFormDialog,
   AddTuUserDialog
@@ -16,55 +19,59 @@ import {
   createSekjurTuUser,
   toggleSekjurTuStatus
 } from '../../services/sekjurService';
-import { extractJurusanFromUnit } from '../../constants/competencyConstants';
+import { extractJurusanFromUnit, getProdiByJurusan } from '../../constants/competencyConstants';
+import { TI_ALL_LECTURERS, TI_KPS_LIST } from '../../constants/tiUsersCatalog';
+import { MB_KPS_LIST } from '../../constants/mbUsersCatalog';
+import { TM_KPS_LIST } from '../../constants/tmUsersCatalog';
+import { TE_KPS_LIST } from '../../constants/teUsersCatalog';
 
-const PRESET_DOSEN_KPS = [
-  'Yeni Rokhayati, S.S.T., M.Sc.',
-  'Dr. Ahmad Hamim Thohari, S.T., M.T.',
-  'Nadya Satya Handayani, M.Kom.',
-  'Dwi Amalia Purnamasari, S.T., M.Kom.',
-  'Swono Sibagariang, S.Kom., M.Kom.',
-  'Sri Rahayu, S.Pd., M.Ed.'
-];
+const PRESET_DOSEN_KPS = TI_ALL_LECTURERS.map((u) => u.name);
 
-const INITIAL_PRODI_LIST = [
-  {
-    id: 1,
-    kode: 'IF',
-    nama: 'Teknik Informatika',
-    kps: 'Yeni Rokhayati, S.S.T., M.Sc.'
-  },
-  {
-    id: 2,
-    kode: 'AN',
-    nama: 'Animasi',
-    kps: 'Dr. Ahmad Hamim Thohari, S.T., M.T.'
-  },
-  {
-    id: 3,
-    kode: 'TRM',
-    nama: 'Teknologi Rekayasa Multimedia',
-    kps: 'Nadya Satya Handayani, M.Kom.'
-  },
-  {
-    id: 4,
-    kode: 'TKO',
-    nama: 'Prodi TKO',
-    kps: 'Dwi Amalia Purnamasari, S.T., M.Kom.'
-  },
-  {
-    id: 5,
-    kode: 'GM',
-    nama: 'Geomatika',
-    kps: 'Swono Sibagariang, S.Kom., M.Kom.'
-  }
-];
+const PRODI_CODE_MAP = {
+  'D3 Teknik Informatika': 'IF',
+  'D4 Teknologi Rekayasa Multimedia': 'TRM',
+  'D3 Teknologi Geomatika': 'GM',
+  'D4 Animasi': 'AN',
+  'D4 Rekayasa Keamanan Siber': 'RKS',
+  'D4 Teknologi Rekayasa Perangkat Lunak': 'TRPL',
+  'D4 Teknologi Permainan': 'TP',
+  'S2 Teknik Komputer': 'TKO',
+};
+
+const KPS_BY_JURUSAN = {
+  'Teknik Informatika': TI_KPS_LIST,
+  'Manajemen Bisnis': MB_KPS_LIST,
+  'Teknik Mesin': TM_KPS_LIST,
+  'Teknik Elektro': TE_KPS_LIST,
+};
+
+const buildInitialProdiList = (jurusan) => {
+  const prodis = getProdiByJurusan(jurusan);
+  const kpsList = KPS_BY_JURUSAN[jurusan] || [];
+  return prodis.map((prodiName, idx) => {
+    const matchedKps = kpsList.find(
+      (k) => String(k.prodi || '').toLowerCase() === prodiName.toLowerCase()
+    );
+    const derivedCode =
+      PRODI_CODE_MAP[prodiName] ||
+      prodiName
+        .replace(/^(D2|D3|D4|S2)\s+/i, '')
+        .split(/\s+/)
+        .map((w) => w[0] || '')
+        .join('')
+        .toUpperCase()
+        .slice(0, 4);
+    return {
+      id: idx + 1,
+      kode: derivedCode,
+      nama: prodiName,
+      kps: matchedKps?.name || 'Belum ditetapkan',
+    };
+  });
+};
 
 const KelolaSdmSekjurPage = () => {
   const { user } = useAuth();
-  const userName = user?.name || 'Qeysha Nadine';
-  const userRole =
-    user?.role === 'Sekjur' || !user ? 'Sekretaris Jurusan' : user.role;
 
   const userJurusan =
     user?.jurusan ||
@@ -74,7 +81,7 @@ const KelolaSdmSekjurPage = () => {
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [activeMenu, setActiveMenu] = useState('sdm');
 
-  const [prodiList, setProdiList] = useState(INITIAL_PRODI_LIST);
+  const [prodiList, setProdiList] = useState(() => buildInitialProdiList(userJurusan));
 
   // Inline KPS editing state
   const [editingKpsProdiId, setEditingKpsProdiId] = useState(null);
@@ -296,39 +303,20 @@ const KelolaSdmSekjurPage = () => {
           onSelectMenu={(menuId) => setActiveMenu(menuId)}
         />
 
-        <main className="flex-1 min-w-0 transition-all duration-300 ease-in-out px-4 sm:px-6 lg:px-8 py-6 sm:py-8 w-full">
-          <div className="w-full max-w-[1240px] mx-auto space-y-6">
+        <main className="flex-1 min-w-0 transition-all duration-[380ms] ease-[cubic-bezier(0.22,1,0.36,1)] px-4 sm:px-6 lg:px-8 py-6 sm:py-8 w-full">
+          <div className="w-full max-w-[1240px] mx-auto space-y-6 animate-page-enter">
             {/* Page Heading & Top Import/Export Actions */}
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-              <div className="min-w-0">
-                <h2 className="text-2xl sm:text-[27px] font-bold text-[#0A2352] tracking-tight leading-tight">
-                  Kelola SDM Jurusan
-                </h2>
-                <p className="text-[13px] sm:text-[14px] text-[#51607A] font-medium mt-1">
-                  {userName} • {userRole} Teknik Informatika • Nama prodi dan pejabat di halaman ini adalah data contoh
-                </p>
-              </div>
-
-              <div className="flex flex-wrap sm:flex-nowrap items-center gap-2.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setIsImportOpen(true)}
-                  className="h-[42px] px-4 bg-[#FFB020] hover:bg-[#EAA11A] text-[#0A2352] font-bold text-[13.5px] rounded-[10px] shadow-xs inline-flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
-                >
-                  <Upload size={16} strokeWidth={2.3} />
-                  <span>Import Excel</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleExportExcel}
-                  className="h-[42px] px-4 bg-[#FFB020] hover:bg-[#EAA11A] text-[#0A2352] font-bold text-[13.5px] rounded-[10px] shadow-xs inline-flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
-                >
-                  <Download size={16} strokeWidth={2.3} />
-                  <span>Export Excel</span>
-                </button>
-              </div>
-            </div>
+            <PageHeader
+              title="Kelola SDM Jurusan"
+              subtitle={getUserPageSubtitle(user, 'Sekretaris Jurusan')}
+              className="mb-0"
+              actions={
+                <>
+                  <ImporExcelButton onClick={() => setIsImportOpen(true)} />
+                  <EksporExcelButton onClick={handleExportExcel} />
+                </>
+              }
+            />
 
             {/* 4 KPI Summary Cards */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">

@@ -1,14 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { X, Check, AlertTriangle } from 'lucide-react';
+import { TI_ALL_LECTURERS } from '../../constants/tiUsersCatalog';
 
-const PRESET_DOSEN_KPS = [
-  'Yeni Rokhayati, S.S.T., M.Sc.',
-  'Dr. Ahmad Hamim Thohari, S.T., M.T.',
-  'Nadya Satya Handayani, M.Kom.',
-  'Dwi Amalia Purnamasari, S.T., M.Kom.',
-  'Swono Sibagariang, S.Kom., M.Kom.',
-  'Sri Rahayu, S.Pd., M.Ed.'
-];
+const PRESET_DOSEN_KPS = TI_ALL_LECTURERS.map((u) => u.name);
 
 const ModalShell = ({ isOpen, onClose, title, subtitle, maxWidth = 'max-w-lg', children }) => {
   useEffect(() => {

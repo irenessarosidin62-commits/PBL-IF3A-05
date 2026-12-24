@@ -1,11 +1,15 @@
 import React, { useState, useMemo } from 'react';
-import { ChevronDown, Download, FolderOpen, SearchX } from 'lucide-react';
+import { ChevronDown, FolderOpen, SearchX } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { useAuth } from '../../context/AuthContext';
 import SekjurNavbar from '../../components/sekjur/SekjurNavbar';
 import SekjurSidebar from '../../components/sekjur/SekjurSidebar';
 import SekjurFilterBar from '../../components/sekjur/SekjurFilterBar';
 import Toast from '../../components/common/Toast';
+import PageHeader from '../../components/common/PageHeader';
+import { EksporExcelButton } from '../../components/common/ExcelButton';
+import { getUserPageSubtitle } from '../../utils/userDisplay';
+import { extractJurusanFromUnit, getProdiByJurusan } from '../../constants/competencyConstants';
 
 const DUMMY_DOSEN_IBPPR_BY_PRODI = {
   'Teknik Informatika': [
@@ -51,9 +55,9 @@ const DUMMY_DOSEN_IBPPR_BY_PRODI = {
 
 const DistribusiIBPPRPage = () => {
   const { user } = useAuth();
-  const userName = user?.name || 'Qeysha Nadine';
-  const userNik = user?.nik || user?.nip || '122288';
-  const userRole = user?.role === 'Sekjur' || !user ? 'Sekretaris Jurusan' : user.role;
+  const userJurusan =
+    user?.jurusan || extractJurusanFromUnit(user?.unit || user?.prodi) || 'Teknik Informatika';
+  const prodiList = getProdiByJurusan(userJurusan);
 
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [activeMenu, setActiveMenu] = useState('ibppr');
@@ -61,7 +65,7 @@ const DistribusiIBPPRPage = () => {
   // Top header filters
   const [selectedTahun, setSelectedTahun] = useState('2026/2027');
   const [selectedSemester, setSelectedSemester] = useState('Ganjil');
-  const [selectedProdi, setSelectedProdi] = useState('Teknik Informatika');
+  const [selectedProdi, setSelectedProdi] = useState(() => prodiList[0] || 'D3 Teknik Informatika');
 
   // Table filters
   const [searchQuery, setSearchQuery] = useState('');
@@ -79,11 +83,16 @@ const DistribusiIBPPRPage = () => {
 
   // Filtered lecturers
   const filteredDosen = useMemo(() => {
-    if (!isPeriodActive) return [];
+    if (!isPeriodActive || userJurusan !== 'Teknik Informatika') return [];
 
-    const prodiList = DUMMY_DOSEN_IBPPR_BY_PRODI[selectedProdi] || [];
+    const normalizedKey =
+      selectedProdi === 'D3 Teknik Informatika' ? 'Teknik Informatika' : selectedProdi;
+    const prodiItems =
+      DUMMY_DOSEN_IBPPR_BY_PRODI[selectedProdi] ||
+      DUMMY_DOSEN_IBPPR_BY_PRODI[normalizedKey] ||
+      [];
 
-    return prodiList.filter((item) => {
+    return prodiItems.filter((item) => {
       const matchSearch =
         !searchQuery ||
         item.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -95,7 +104,7 @@ const DistribusiIBPPRPage = () => {
 
       return matchSearch && matchStatus;
     });
-  }, [selectedProdi, searchQuery, selectedStatus, isPeriodActive]);
+  }, [userJurusan, selectedProdi, searchQuery, selectedStatus, isPeriodActive]);
 
   const handleExportExcel = () => {
     if (!isPeriodActive || filteredDosen.length === 0) {
@@ -165,29 +174,24 @@ const DistribusiIBPPRPage = () => {
         />
 
         {/* Content Area */}
-        <main className="flex-1 min-w-0 transition-all duration-300 ease-in-out pl-4 pr-6 sm:pl-6 sm:pr-10 lg:pl-8 lg:pr-12 py-6 sm:py-8 w-full">
-          <div className="w-full max-w-[1200px] mx-auto">
-            {/* Welcome Banner / Header */}
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
-              <div>
-                <h2 className="text-2xl sm:text-[27px] font-bold text-[#0A2352] tracking-tight leading-tight">
-                  Selamat datang, {userName}
-                </h2>
-                <p className="text-[13px] sm:text-[14px] text-[#51607A] font-medium mt-1">
-                  {userRole} {selectedProdi} • NIP {userNik}
-                </p>
-              </div>
-
-              {/* Three Top Filters */}
-              <SekjurFilterBar
-                selectedTahun={selectedTahun}
-                onTahunChange={setSelectedTahun}
-                selectedSemester={selectedSemester}
-                onSemesterChange={setSelectedSemester}
-                selectedProdi={selectedProdi}
-                onProdiChange={setSelectedProdi}
-              />
-            </div>
+        <main className="flex-1 min-w-0 transition-all duration-[380ms] ease-[cubic-bezier(0.22,1,0.36,1)] pl-4 pr-6 sm:pl-6 sm:pr-10 lg:pl-8 lg:pr-12 py-6 sm:py-8 w-full">
+          <div className="w-full max-w-[1200px] mx-auto animate-page-enter">
+            {/* Page Header & Top Filters */}
+            <PageHeader
+              title="Distribusi Beban Kinerja (IBPPR)"
+              subtitle={getUserPageSubtitle(user, 'Sekretaris Jurusan')}
+              actions={
+                <SekjurFilterBar
+                  selectedTahun={selectedTahun}
+                  onTahunChange={setSelectedTahun}
+                  selectedSemester={selectedSemester}
+                  onSemesterChange={setSelectedSemester}
+                  selectedProdi={selectedProdi}
+                  onProdiChange={setSelectedProdi}
+                  jurusan={userJurusan}
+                />
+              }
+            />
 
             {/* Main Card */}
             <div className="bg-white rounded-[16px] border border-[#D8E0EE] p-5 sm:p-7 shadow-[0_2px_12px_rgba(10,35,82,0.03)]">
@@ -245,17 +249,13 @@ const DistribusiIBPPRPage = () => {
                   </div>
                 </div>
 
-                {/* Right Button: Export Excel */}
+                {/* Right Button: Ekspor Excel */}
                 <div className="shrink-0">
-                  <button
-                    type="button"
+                  <EksporExcelButton
+                    className="h-[40px]"
                     onClick={handleExportExcel}
                     disabled={!isPeriodActive || filteredDosen.length === 0}
-                    className="h-[40px] px-4.5 bg-[#FFB020] hover:bg-[#EAA11A] text-[#0A2352] font-bold text-[13.5px] rounded-[9px] shadow-xs flex items-center gap-2 transition-all cursor-pointer active:scale-98 disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    <Download size={16} />
-                    <span>Export Excel</span>
-                  </button>
+                  />
                 </div>
               </div>
 
