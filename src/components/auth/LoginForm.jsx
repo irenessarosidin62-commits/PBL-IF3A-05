@@ -145,7 +145,7 @@ const LoginForm = () => {
             <button
               type="button"
               onClick={() => setShowPassword(!showPassword)}
-              className="absolute inset-y-0 right-0 flex items-center pr-4 text-slate transition-colors hover:text-ink"
+              className="no-btn-lift absolute inset-y-0 right-0 flex items-center pr-4 text-slate transition-colors hover:text-ink cursor-pointer"
             >
               {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
             </button>
@@ -173,7 +173,7 @@ const LoginForm = () => {
           <button
             type="submit"
             disabled={isSubmitting}
-            className={`h-[48px] w-full rounded-[10px] bg-amber text-[15px] font-bold text-amber-ink transition-colors hover:bg-[#FFBA3D] ${isSubmitting ? 'cursor-not-allowed opacity-70' : ''}`}
+            className={`h-[48px] w-full rounded-[10px] bg-amber text-[15px] font-bold text-amber-ink transition-all hover:bg-[#FFBA3D] cursor-pointer ${isSubmitting ? 'cursor-not-allowed opacity-70' : ''}`}
           >
             {isSubmitting ? 'Memproses...' : 'Masuk'}
           </button>

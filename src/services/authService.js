@@ -41,7 +41,9 @@ export const getMeApi = async (token) => {
   const data = await response.json().catch(() => ({}));
 
   if (!response.ok || data.status !== 'success') {
-    throw new Error(data.message || 'Sesi tidak valid');
+    const err = new Error(data.message || 'Sesi tidak valid');
+    err.status = response.status;
+    throw err;
   }
 
   return data;

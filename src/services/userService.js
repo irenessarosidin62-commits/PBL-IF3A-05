@@ -25,6 +25,7 @@ const apiRequest = async (path, options = {}) => {
   const data = await response.json().catch(() => ({}));
 
   if (response.status === 401) {
+    window.dispatchEvent(new CustomEvent('siap-pbm:unauthorized'));
     throw new Error('Sesi login tidak valid atau kedaluwarsa. Silakan keluar dan masuk kembali sebagai Admin.');
   }
 

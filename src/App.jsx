@@ -2,6 +2,8 @@ import { Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import Login from './pages/Login';
 import Landing from './pages/Landing';
+import Forbidden from './pages/Forbidden';
+import NotFound from './pages/NotFound';
 import BerandaDosen from './pages/BerandaDosen';
 import UserManagementPage from './pages/admin/UserManagementPage';
 import CurriculumPage from './pages/kps/CurriculumPage';
@@ -13,7 +15,6 @@ import LaboranCompetencyPage from './pages/laboran/LaboranCompetencyPage';
 import RekapKompetensiPage from './pages/kajur/RekapKompetensiPage';
 import AnalisisGapPage from './pages/kajur/AnalisisGapPage';
 import RekomendasiPenugasanPage from './pages/kajur/RekomendasiPenugasanPage';
-import DashboardPlaceholder from './pages/DashboardPlaceholder';
 import AnalisisGapSekjurPage from './pages/sekjur/AnalisisGapSekjurPage';
 import DistribusiIBPPRPage from './pages/sekjur/DistribusiIBPPRPage';
 import KelolaSdmSekjurPage from './pages/sekjur/KelolaSdmSekjurPage';
@@ -29,11 +30,8 @@ function App() {
         <Routes>
           <Route path="/" element={<Landing />} />
           <Route path="/login" element={<Login />} />
-          <Route path="/beranda-dosen" element={<BerandaDosen />} />
-          <Route path="/data-kurikulum" element={<CurriculumPage />} />
-          <Route path="/rekap-kompetensi-kajur" element={<RekapKompetensiPage />} />
-          <Route path="/analisis-gap-kajur" element={<AnalisisGapPage />} />
-          <Route path="/rekomendasi-penugasan-kajur" element={<RekomendasiPenugasanPage />} />
+          <Route path="/403" element={<Forbidden />} />
+          <Route path="/404" element={<NotFound />} />
 
           {/* Protected Routes per Role */}
           <Route element={<ProtectedRoute allowedRole="Admin" />}>
@@ -46,9 +44,10 @@ function App() {
             <Route path="/tu/buat" element={<CreateCompetencyFormPage />} />
             <Route path="/tu/rekap" element={<CompetencyRecapPage />} />
           </Route>
-          
+
           <Route element={<ProtectedRoute allowedRole="KPS" />}>
             <Route path="/kps" element={<CurriculumPage />} />
+            <Route path="/data-kurikulum" element={<CurriculumPage />} />
           </Route>
 
           <Route element={<ProtectedRoute allowedRole="Laboran" />}>
@@ -72,14 +71,18 @@ function App() {
             <Route path="/kajur/analisis-gap" element={<AnalisisGapPage />} />
             <Route path="/kajur/rekomendasi" element={<RekomendasiPenugasanPage />} />
             <Route path="/kajur/rekomendasi-penugasan" element={<RekomendasiPenugasanPage />} />
+            <Route path="/rekap-kompetensi-kajur" element={<RekapKompetensiPage />} />
+            <Route path="/analisis-gap-kajur" element={<AnalisisGapPage />} />
+            <Route path="/rekomendasi-penugasan-kajur" element={<RekomendasiPenugasanPage />} />
           </Route>
 
           <Route element={<ProtectedRoute allowedRole="Dosen" />}>
             <Route path="/dosen" element={<BerandaDosen />} />
+            <Route path="/beranda-dosen" element={<BerandaDosen />} />
           </Route>
 
-          {/* Fallback */}
-          <Route path="*" element={<Navigate to="/login" replace />} />
+          {/* 404 Fallback */}
+          <Route path="*" element={<NotFound />} />
         </Routes>
       </div>
     </AuthProvider>

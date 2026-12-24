@@ -100,12 +100,47 @@ body {
 }
 
 /* Smooth tactile micro-interactions for buttons and clickable items */
-button, a {
-  transition-property: color, background-color, border-color, box-shadow, transform, opacity;
-  transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
-  transition-duration: 180ms;
+button,
+a {
+  transition-property: color, background-color, border-color, box-shadow, transform, opacity, filter;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  transition-duration: 220ms;
 }
 
-button:active:not(:disabled), a:active:not(:disabled) {
-  transform: scale(0.985);
+/* Modern lift & glow for action buttons and CTA links across the app */
+button:not(:disabled):not([role="option"]):not([role="menuitem"]):not(.no-btn-lift):hover,
+a.btn-modern:hover {
+  transform: translateY(-1.5px);
+}
+
+button[class*="bg-royal-blue"]:not(:disabled):hover,
+a[class*="bg-royal-blue"]:hover {
+  box-shadow: 0 10px 22px -6px rgba(27, 79, 216, 0.42);
+}
+
+button[class*="bg-amber"]:not(:disabled):hover,
+a[class*="bg-amber"]:hover {
+  box-shadow: 0 10px 22px -6px rgba(255, 176, 32, 0.48);
+}
+
+button[class*="border-line"][class*="bg-white"]:not(:disabled):hover,
+a[class*="border-line"][class*="bg-white"]:hover {
+  border-color: #9EB1D4;
+  box-shadow: 0 6px 14px -4px rgba(10, 35, 82, 0.12);
+}
+
+button:active:not(:disabled):not([role="option"]),
+a:active:not(:disabled) {
+  transform: translateY(0) scale(0.975);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button,
+  a {
+    transition-duration: 0.01ms !important;
+  }
+  button:hover,
+  a:hover {
+    transform: none !important;
+  }
 }
