@@ -6,9 +6,16 @@ const {
   getPeriodDeadlineInfo,
   buildFallbackCoursesForProdi,
 } = require('../constants/laboranDefaults');
+const {
+  ACTIVE_PERIOD,
+  isCourseAllowedForProdiAndSemester,
+  makeEquivalenceMemberKey,
+  loadEquivalenceMaps,
+} = require('../utils/competencyHelpers');
 
 const mapRoomRow = (r) => ({
   id: r.id,
+  jurusan: r.jurusan || 'Teknik Informatika',
   code: r.code,
   name: r.name,
   category: r.category,
@@ -168,9 +175,10 @@ const renameCategory = async (req, res) => {
 const getRooms = async (req, res) => {
   const { search = '', category = 'Semua Kategori', status = 'Semua Status' } =
     req.query;
+  const jurusan = await resolveUserJurusan(req.user);
 
-  const conditions = [];
-  const params = [];
+  const conditions = ['jurusan = ?'];
+  const params = [jurusan];
 
   if (search && search.trim()) {
     const q = `%${search.trim().toLowerCase()}%`;
@@ -190,12 +198,11 @@ const getRooms = async (req, res) => {
     params.push(status);
   }
 
-  const whereClause =
-    conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+  const whereClause = `WHERE ${conditions.join(' AND ')}`;
 
   try {
     const [rows] = await pool.query(
-      `SELECT id, code, name, category, facilities, capacity, building, floor, status
+      `SELECT id, jurusan, code, name, category, facilities, capacity, building, floor, status
        FROM sarana_prasarana ${whereClause}
        ORDER BY id DESC`,
       params
@@ -203,6 +210,7 @@ const getRooms = async (req, res) => {
 
     return res.json({
       status: 'success',
+      jurusan,
       rooms: rows.map(mapRoomRow),
     });
   } catch (error) {
@@ -251,10 +259,12 @@ const createRoom = async (req, res) => {
     return res.status(400).json({ status: 'error', message: error });
   }
 
+  const jurusan = await resolveUserJurusan(req.user);
+
   try {
     const [existing] = await pool.query(
-      'SELECT id FROM sarana_prasarana WHERE LOWER(code) = LOWER(?) LIMIT 1',
-      [data.code]
+      'SELECT id FROM sarana_prasarana WHERE jurusan = ? AND LOWER(code) = LOWER(?) LIMIT 1',
+      [jurusan, data.code]
     );
     if (existing[0]) {
       return res.status(409).json({
@@ -264,9 +274,10 @@ const createRoom = async (req, res) => {
     }
 
     const [result] = await pool.query(
-      `INSERT INTO sarana_prasarana (code, name, category, facilities, capacity, building, floor, status)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO sarana_prasarana (jurusan, code, name, category, facilities, capacity, building, floor, status)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
+        jurusan,
         data.code,
         data.name,
         data.category,
@@ -279,7 +290,7 @@ const createRoom = async (req, res) => {
     );
 
     const [rows] = await pool.query(
-      'SELECT id, code, name, category, facilities, capacity, building, floor, status FROM sarana_prasarana WHERE id = ? LIMIT 1',
+      'SELECT id, jurusan, code, name, category, facilities, capacity, building, floor, status FROM sarana_prasarana WHERE id = ? LIMIT 1',
       [result.insertId]
     );
 
@@ -310,10 +321,12 @@ const updateRoom = async (req, res) => {
     return res.status(400).json({ status: 'error', message: error });
   }
 
+  const jurusan = await resolveUserJurusan(req.user);
+
   try {
     const [target] = await pool.query(
-      'SELECT id FROM sarana_prasarana WHERE id = ? LIMIT 1',
-      [roomId]
+      'SELECT id FROM sarana_prasarana WHERE id = ? AND jurusan = ? LIMIT 1',
+      [roomId, jurusan]
     );
     if (!target[0]) {
       return res.status(404).json({
@@ -323,8 +336,8 @@ const updateRoom = async (req, res) => {
     }
 
     const [duplicate] = await pool.query(
-      'SELECT id FROM sarana_prasarana WHERE id <> ? AND LOWER(code) = LOWER(?) LIMIT 1',
-      [roomId, data.code]
+      'SELECT id FROM sarana_prasarana WHERE id <> ? AND jurusan = ? AND LOWER(code) = LOWER(?) LIMIT 1',
+      [roomId, jurusan, data.code]
     );
     if (duplicate[0]) {
       return res.status(409).json({
@@ -336,7 +349,7 @@ const updateRoom = async (req, res) => {
     await pool.query(
       `UPDATE sarana_prasarana
        SET code = ?, name = ?, category = ?, facilities = ?, capacity = ?, building = ?, floor = ?, status = ?
-       WHERE id = ?`,
+       WHERE id = ? AND jurusan = ?`,
       [
         data.code,
         data.name,
@@ -347,11 +360,12 @@ const updateRoom = async (req, res) => {
         data.floor,
         data.status,
         roomId,
+        jurusan,
       ]
     );
 
     const [rows] = await pool.query(
-      'SELECT id, code, name, category, facilities, capacity, building, floor, status FROM sarana_prasarana WHERE id = ? LIMIT 1',
+      'SELECT id, jurusan, code, name, category, facilities, capacity, building, floor, status FROM sarana_prasarana WHERE id = ? LIMIT 1',
       [roomId]
     );
 
@@ -377,6 +391,7 @@ const importRooms = async (req, res) => {
     });
   }
 
+  const jurusan = await resolveUserJurusan(req.user);
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
@@ -386,7 +401,10 @@ const importRooms = async (req, res) => {
       catRows.map((c) => [c.name.trim().toLowerCase(), c.name])
     );
 
-    const [existingRows] = await conn.query('SELECT code FROM sarana_prasarana');
+    const [existingRows] = await conn.query(
+      'SELECT code FROM sarana_prasarana WHERE jurusan = ?',
+      [jurusan]
+    );
     const existingCodes = new Set(
       existingRows.map((r) => (r.code || '').trim().toLowerCase())
     );
@@ -466,9 +484,9 @@ const importRooms = async (req, res) => {
 
     for (const r of validRows) {
       await conn.query(
-        `INSERT INTO sarana_prasarana (code, name, category, facilities, capacity, building, floor, status)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-        [r.code, r.name, r.category, r.facilities, r.capacity, r.building, r.floor, r.status]
+        `INSERT INTO sarana_prasarana (jurusan, code, name, category, facilities, capacity, building, floor, status)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [jurusan, r.code, r.name, r.category, r.facilities, r.capacity, r.building, r.floor, r.status]
       );
     }
 
@@ -497,7 +515,6 @@ const ensureLaboranPeriodInitialized = async (
   conn,
   { userId, jurusan, academicYear, semester, prodis }
 ) => {
-  const isHistorical = academicYear === '2025/2026';
   const isOdd = semester === 'Ganjil';
 
   const [existingRows] = await conn.query(
@@ -506,15 +523,12 @@ const ensureLaboranPeriodInitialized = async (
     [userId, academicYear, semester]
   );
 
-  if (existingRows[0].cnt > 0) {
-    return;
-  }
-
   // Pull KPS curriculum courses for this jurusan + academicYear + semester parity if present
   const [kpsCourses] = await conn.query(
-    `SELECT code, name, description, semester, sks, prodi
+    `SELECT code, name, description, semester, sks, prodi, sort_order
      FROM mata_kuliah
-     WHERE jurusan = ? AND academic_year = ? AND MOD(semester, 2) = ?`,
+     WHERE jurusan = ? AND academic_year = ? AND MOD(semester, 2) = ?
+     ORDER BY semester ASC, sort_order ASC, id ASC`,
     [jurusan, academicYear, isOdd ? 1 : 0]
   );
 
@@ -526,37 +540,91 @@ const ensureLaboranPeriodInitialized = async (
     kpsByProdi.get(kc.prodi).push(kc);
   }
 
+  // Jika sudah diinisialisasi sebelumnya, cukup sinkronkan mata kuliah baru dari KPS jika ada (tanpa mengubah skor eksisting)
+  if (existingRows[0].cnt > 0) {
+    const [existingCourseRows] = await conn.query(
+      `SELECT prodi, course_code, course_name
+       FROM kompetensi_laboran
+       WHERE user_id = ? AND academic_year = ? AND semester = ?`,
+      [userId, academicYear, semester]
+    );
+    const existingSet = new Set(
+      existingCourseRows.map((r) =>
+        makeEquivalenceMemberKey(r.prodi, r.course_code, r.course_name)
+      )
+    );
+
+    for (const prodi of prodis) {
+      const extraKps = (kpsByProdi.get(prodi) || []).filter((kc) =>
+        isCourseAllowedForProdiAndSemester(prodi, kc.semester, semester)
+      );
+      for (const kc of extraKps) {
+        const key = makeEquivalenceMemberKey(prodi, kc.code, kc.name);
+        if (existingSet.has(key)) continue;
+        existingSet.add(key);
+        await conn.query(
+          `INSERT IGNORE INTO kompetensi_laboran
+            (user_id, jurusan, prodi, academic_year, semester, course_code, course_name, course_semester, sks, description, previous_score, score, is_skipped, from_previous, sort_order)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, 0, 0, ?)`,
+          [
+            userId,
+            jurusan,
+            prodi,
+            academicYear,
+            semester,
+            kc.code,
+            kc.name,
+            Number(kc.semester),
+            Number(kc.sks) || 3,
+            kc.description || '',
+            Number(kc.sort_order) || 999,
+          ]
+        );
+      }
+    }
+    return;
+  }
+
+  // Inisialisasi pertama kali: jangan mengisi score otomatis dari contoh sebelum user mengklik tombol salin
   for (const prodi of prodis) {
     const defaultList = (
       DEFAULT_COURSES_BY_PRODI[prodi] || buildFallbackCoursesForProdi(prodi)
-    ).filter((c) => (isOdd ? c.semester % 2 !== 0 : c.semester % 2 === 0));
+    ).filter((c) => isCourseAllowedForProdiAndSemester(prodi, c.semester, semester));
 
-    const extraKps = kpsByProdi.get(prodi) || [];
-    const seenCodes = new Set(defaultList.map((c) => c.code.toUpperCase()));
+    const extraKps = (kpsByProdi.get(prodi) || []).filter((kc) =>
+      isCourseAllowedForProdiAndSemester(prodi, kc.semester, semester)
+    );
+    const seenKeys = new Set(
+      defaultList.map(
+        (c) =>
+          `${String(c.code).trim().toUpperCase()}::${String(c.name).trim().toUpperCase()}`
+      )
+    );
     const mergedList = [...defaultList];
 
     for (const kc of extraKps) {
-      if (!seenCodes.has(String(kc.code).toUpperCase())) {
-        seenCodes.add(String(kc.code).toUpperCase());
+      const kpsKey = `${String(kc.code).trim().toUpperCase()}::${String(kc.name).trim().toUpperCase()}`;
+      if (!seenKeys.has(kpsKey)) {
+        seenKeys.add(kpsKey);
         mergedList.push({
           code: kc.code,
           name: kc.name,
           semester: Number(kc.semester),
           sks: Number(kc.sks) || 3,
-          previousScore: null,
           description: kc.description || '',
+          sortOrder: Number(kc.sort_order) || mergedList.length + 1,
         });
       }
     }
 
-    for (const c of mergedList) {
-      const prevScore = isHistorical ? null : c.previousScore ?? null;
-      const initScore = isHistorical ? c.previousScore ?? 6 : c.previousScore ?? null;
+    for (let idx = 0; idx < mergedList.length; idx += 1) {
+      const c = mergedList[idx];
+      const sortOrder = c.sortOrder || idx + 1;
 
       await conn.query(
         `INSERT IGNORE INTO kompetensi_laboran
-          (user_id, jurusan, prodi, academic_year, semester, course_code, course_name, course_semester, sks, description, previous_score, score)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          (user_id, jurusan, prodi, academic_year, semester, course_code, course_name, course_semester, sks, description, previous_score, score, is_skipped, from_previous, sort_order)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, 0, 0, ?)`,
         [
           userId,
           jurusan,
@@ -568,25 +636,16 @@ const ensureLaboranPeriodInitialized = async (
           c.semester,
           c.sks,
           c.description || '',
-          prevScore,
-          initScore,
+          sortOrder,
         ]
       );
     }
 
     await conn.query(
       `INSERT IGNORE INTO status_prodi_laboran
-        (user_id, jurusan, academic_year, semester, prodi, is_skipped, is_submitted, submitted_at)
-       VALUES (?, ?, ?, ?, ?, 0, ?, ?)`,
-      [
-        userId,
-        jurusan,
-        academicYear,
-        semester,
-        prodi,
-        isHistorical ? 1 : 0,
-        isHistorical ? '2025-10-28 10:00:00' : null,
-      ]
+        (user_id, jurusan, academic_year, semester, prodi, is_skipped, is_visited, is_submitted, submitted_at)
+       VALUES (?, ?, ?, ?, ?, 0, 0, 0, NULL)`,
+      [userId, jurusan, academicYear, semester, prodi]
     );
   }
 };
@@ -600,13 +659,143 @@ const resolveUserJurusan = async (reqUser) => {
   return rows[0]?.jurusan || 'Teknik Informatika';
 };
 
+const findPreviousLaboranPeriod = async (connOrPool, { userId, academicYear, semester }) => {
+  const [prevYears] = await connOrPool.query(
+    `SELECT academic_year, COUNT(*) AS cnt
+     FROM kompetensi_laboran
+     WHERE user_id = ?
+       AND semester = ?
+       AND academic_year < ?
+       AND is_skipped = 0
+       AND score IS NOT NULL
+     GROUP BY academic_year
+     ORDER BY academic_year DESC
+     LIMIT 1`,
+    [userId, semester, academicYear]
+  );
+
+  if (!prevYears[0]) {
+    return {
+      hasData: false,
+      academicYear: null,
+      semester,
+      count: 0,
+    };
+  }
+
+  return {
+    hasData: true,
+    academicYear: prevYears[0].academic_year,
+    semester,
+    count: Number(prevYears[0].cnt) || 0,
+  };
+};
+
+const buildLaboranPeriodPayload = async (conn, { userId, jurusan, academicYear, semester, prodis }) => {
+  const deadlineInfo = getPeriodDeadlineInfo(academicYear, semester);
+  const equivalenceMaps = await loadEquivalenceMaps(conn, jurusan);
+
+  const [courseRows] = await conn.query(
+    `SELECT id, prodi, course_code, course_name, course_semester, sks, description, previous_score, score, is_skipped, from_previous
+     FROM kompetensi_laboran
+     WHERE user_id = ? AND academic_year = ? AND semester = ?
+     ORDER BY course_semester ASC, sort_order ASC, id ASC`,
+    [userId, academicYear, semester]
+  );
+
+  const [statusRows] = await conn.query(
+    `SELECT prodi, is_skipped, is_visited, is_submitted, submitted_at
+     FROM status_prodi_laboran
+     WHERE user_id = ? AND academic_year = ? AND semester = ?`,
+    [userId, academicYear, semester]
+  );
+
+  const previousPeriodInfo = await findPreviousLaboranPeriod(conn, {
+    userId,
+    academicYear,
+    semester,
+  });
+
+  const coursesByProdi = {};
+  prodis.forEach((p) => {
+    coursesByProdi[p] = [];
+  });
+
+  for (const row of courseRows) {
+    if (!isCourseAllowedForProdiAndSemester(row.prodi, row.course_semester, semester)) {
+      continue;
+    }
+    if (!coursesByProdi[row.prodi]) {
+      coursesByProdi[row.prodi] = [];
+    }
+
+    const eqMeta = equivalenceMaps.resolveForCourse({
+      prodi: row.prodi,
+      code: row.course_code,
+      name: row.course_name,
+    });
+
+    coursesByProdi[row.prodi].push({
+      id: row.id,
+      code: row.course_code,
+      name: row.course_name,
+      semester: Number(row.course_semester),
+      sks: Number(row.sks),
+      description: row.description || '',
+      previousScore:
+        row.previous_score !== null && row.previous_score !== undefined
+          ? String(row.previous_score)
+          : null,
+      score:
+        row.score !== null && row.score !== undefined
+          ? String(row.score)
+          : null,
+      skipped: Boolean(row.is_skipped),
+      fromPrevious: Boolean(row.from_previous),
+      equivalenceGroupId: eqMeta.equivalenceGroupId,
+      equivalentProdis: eqMeta.equivalentProdis,
+      equivalentCourses: eqMeta.equivalentCourses,
+    });
+  }
+
+  const skippedProdis = {};
+  const visitedProdis = {};
+  let submittedAt = null;
+  for (const st of statusRows) {
+    if (st.is_skipped) {
+      skippedProdis[st.prodi] = true;
+    }
+    if (st.is_visited) {
+      visitedProdis[st.prodi] = true;
+    }
+    if (st.is_submitted && st.submitted_at) {
+      submittedAt = st.submitted_at;
+    }
+  }
+
+  return {
+    activePeriod: ACTIVE_PERIOD,
+    prodis,
+    coursesByProdi,
+    skippedProdis,
+    visitedProdis,
+    submittedAt,
+    deadlineInfo,
+    previousPeriodInfo,
+  };
+};
+
 const getCompetencies = async (req, res) => {
-  const academicYear = (req.query.academicYear || '2026/2027').trim();
-  const semester = req.query.semester === 'Genap' ? 'Genap' : 'Ganjil';
+  const academicYear = (req.query.academicYear || ACTIVE_PERIOD.academicYear).trim();
+  const semester =
+    req.query.semester === 'Genap'
+      ? 'Genap'
+      : req.query.semester === 'Ganjil'
+        ? 'Ganjil'
+        : ACTIVE_PERIOD.semester;
   const userId = req.user.id;
   const jurusan = await resolveUserJurusan(req.user);
   const prodis = getProdisByJurusan(jurusan);
-  const deadlineInfo = getPeriodDeadlineInfo(academicYear, semester);
 
   const conn = await pool.getConnection();
   try {
@@ -620,66 +809,17 @@ const getCompetencies = async (req, res) => {
     });
     await conn.commit();
 
-    const [courseRows] = await conn.query(
-      `SELECT id, prodi, course_code, course_name, course_semester, sks, description, previous_score, score
-       FROM kompetensi_laboran
-       WHERE user_id = ? AND academic_year = ? AND semester = ?
-       ORDER BY course_semester ASC, course_code ASC`,
-      [userId, academicYear, semester]
-    );
-
-    const [statusRows] = await conn.query(
-      `SELECT prodi, is_skipped, is_submitted, submitted_at
-       FROM status_prodi_laboran
-       WHERE user_id = ? AND academic_year = ? AND semester = ?`,
-      [userId, academicYear, semester]
-    );
-
-    const coursesByProdi = {};
-    prodis.forEach((p) => {
-      coursesByProdi[p] = [];
+    const payload = await buildLaboranPeriodPayload(conn, {
+      userId,
+      jurusan,
+      academicYear,
+      semester,
+      prodis,
     });
-
-    for (const row of courseRows) {
-      if (!coursesByProdi[row.prodi]) {
-        coursesByProdi[row.prodi] = [];
-      }
-      coursesByProdi[row.prodi].push({
-        id: row.id,
-        code: row.course_code,
-        name: row.course_name,
-        semester: Number(row.course_semester),
-        sks: Number(row.sks),
-        description: row.description || '',
-        previousScore:
-          row.previous_score !== null && row.previous_score !== undefined
-            ? String(row.previous_score)
-            : null,
-        score:
-          row.score !== null && row.score !== undefined
-            ? String(row.score)
-            : null,
-      });
-    }
-
-    const skippedProdis = {};
-    let submittedAt = null;
-    for (const st of statusRows) {
-      if (st.is_skipped) {
-        skippedProdis[st.prodi] = true;
-      }
-      if (st.is_submitted && st.submitted_at) {
-        submittedAt = st.submitted_at;
-      }
-    }
 
     return res.json({
       status: 'success',
-      prodis,
-      coursesByProdi,
-      skippedProdis,
-      submittedAt,
-      deadlineInfo,
+      ...payload,
     });
   } catch (error) {
     await conn.rollback();
@@ -700,11 +840,70 @@ const parseScoreOrNull = (val) => {
   return num;
 };
 
+/**
+ * Menyinkronkan nilai anggota kelompok mata kuliah setara hanya pada
+ * (user_id, academic_year, semester) yang sama ketika salah satu anggota berubah nilai.
+ */
+const syncLaboranEquivalenceOnSave = async (
+  conn,
+  { userId, jurusan, academicYear, semester, changedCourses }
+) => {
+  if (!changedCourses || changedCourses.length === 0) return;
+  const equivalenceMaps = await loadEquivalenceMaps(conn, jurusan);
+  if (equivalenceMaps.membersByGroupId.size === 0) return;
+
+  const syncedByGroup = new Map();
+  for (const ch of changedCourses) {
+    if (ch.isSkipped || ch.score === null) continue;
+    const eqMeta = equivalenceMaps.resolveForCourse({
+      prodi: ch.prodi,
+      code: ch.code,
+      name: ch.name,
+    });
+    if (!eqMeta.equivalenceGroupId) continue;
+    syncedByGroup.set(eqMeta.equivalenceGroupId, {
+      score: ch.score,
+      fromPrevious: ch.fromPrevious ? 1 : 0,
+    });
+  }
+
+  for (const [groupId, val] of syncedByGroup.entries()) {
+    const members = equivalenceMaps.membersByGroupId.get(groupId) || [];
+    for (const m of members) {
+      await conn.query(
+        `UPDATE kompetensi_laboran
+         SET score = ?, is_skipped = 0, from_previous = ?
+         WHERE user_id = ? AND academic_year = ? AND semester = ? AND prodi = ? AND course_code = ? AND course_name = ?`,
+        [val.score, val.fromPrevious, userId, academicYear, semester, m.prodi, m.code, m.name]
+      );
+    }
+  }
+};
+
 const persistLaboranMatrix = async (
   conn,
-  { userId, jurusan, academicYear, semester, prodis, coursesByProdi, skippedProdis, markSubmitted }
+  { userId, jurusan, academicYear, semester, prodis, coursesByProdi, visitedProdis, markSubmitted }
 ) => {
   const nowStr = new Date().toISOString().slice(0, 19).replace('T', ' ');
+
+  const [existingDbRows] = await conn.query(
+    `SELECT prodi, course_code, course_name, score, is_skipped
+     FROM kompetensi_laboran
+     WHERE user_id = ? AND academic_year = ? AND semester = ?`,
+    [userId, academicYear, semester]
+  );
+  const dbStateMap = new Map();
+  for (const row of existingDbRows) {
+    dbStateMap.set(
+      makeEquivalenceMemberKey(row.prodi, row.course_code, row.course_name),
+      {
+        score: row.score !== null && row.score !== undefined ? Number(row.score) : null,
+        isSkipped: Boolean(row.is_skipped),
+      }
+    );
+  }
+
+  const changedCourses = [];
 
   for (const prodi of prodis) {
     const list = Array.isArray(coursesByProdi?.[prodi])
@@ -712,22 +911,59 @@ const persistLaboranMatrix = async (
       : [];
 
     for (const c of list) {
-      const numericScore = parseScoreOrNull(c.score);
+      const isSkipped = Boolean(c.skipped);
+      const numericScore = isSkipped ? 0 : parseScoreOrNull(c.score);
+      const fromPrevious = !isSkipped && numericScore !== null && Boolean(c.fromPrevious) ? 1 : 0;
+
+      const key = makeEquivalenceMemberKey(prodi, c.code, c.name);
+      const prev = dbStateMap.get(key);
+      if (
+        !prev ||
+        prev.score !== numericScore ||
+        prev.isSkipped !== isSkipped
+      ) {
+        changedCourses.push({
+          prodi,
+          code: c.code,
+          name: c.name,
+          score: numericScore,
+          isSkipped,
+          fromPrevious: Boolean(fromPrevious),
+        });
+      }
+
       await conn.query(
         `UPDATE kompetensi_laboran
-         SET score = ?
-         WHERE user_id = ? AND academic_year = ? AND semester = ? AND prodi = ? AND course_code = ?`,
-        [numericScore, userId, academicYear, semester, prodi, c.code]
+         SET score = ?, is_skipped = ?, from_previous = ?
+         WHERE user_id = ? AND academic_year = ? AND semester = ? AND prodi = ? AND course_code = ? AND course_name = ?`,
+        [
+          numericScore,
+          isSkipped ? 1 : 0,
+          fromPrevious,
+          userId,
+          academicYear,
+          semester,
+          prodi,
+          c.code,
+          c.name,
+        ]
       );
     }
 
-    const isSkipped = skippedProdis && skippedProdis[prodi] ? 1 : 0;
+    const filteredList = list.filter((c) =>
+      isCourseAllowedForProdiAndSemester(prodi, c.semester, semester)
+    );
+    const allSkipped =
+      filteredList.length > 0 && filteredList.every((c) => Boolean(c.skipped));
+    const isVisited = visitedProdis && visitedProdis[prodi] ? 1 : 0;
+
     await conn.query(
       `INSERT INTO status_prodi_laboran
-        (user_id, jurusan, academic_year, semester, prodi, is_skipped, is_submitted, submitted_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        (user_id, jurusan, academic_year, semester, prodi, is_skipped, is_visited, is_submitted, submitted_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON DUPLICATE KEY UPDATE
          is_skipped = VALUES(is_skipped),
+         is_visited = GREATEST(is_visited, VALUES(is_visited)),
          is_submitted = IF(VALUES(is_submitted) = 1, 1, is_submitted),
          submitted_at = IF(VALUES(is_submitted) = 1, VALUES(submitted_at), submitted_at)`,
       [
@@ -736,21 +972,199 @@ const persistLaboranMatrix = async (
         academicYear,
         semester,
         prodi,
-        isSkipped,
+        allSkipped ? 1 : 0,
+        isVisited,
         markSubmitted ? 1 : 0,
         markSubmitted ? nowStr : null,
       ]
     );
   }
 
+  await syncLaboranEquivalenceOnSave(conn, {
+    userId,
+    jurusan,
+    academicYear,
+    semester,
+    changedCourses,
+  });
+
   return nowStr;
 };
 
+const usePreviousPeriod = async (req, res) => {
+  const academicYear = (req.body?.academicYear || ACTIVE_PERIOD.academicYear).trim();
+  const semester =
+    req.body?.semester === 'Genap'
+      ? 'Genap'
+      : req.body?.semester === 'Ganjil'
+        ? 'Ganjil'
+        : ACTIVE_PERIOD.semester;
+  const userId = req.user.id;
+  const jurusan = await resolveUserJurusan(req.user);
+  const prodis = getProdisByJurusan(jurusan);
+
+  const deadlineInfo = getPeriodDeadlineInfo(academicYear, semester);
+  if (deadlineInfo.isExpired) {
+    return res.status(400).json({
+      status: 'error',
+      message: 'Batas pengisian telah lewat. Formulir sekarang bersifat hanya baca.',
+    });
+  }
+
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+    await ensureLaboranPeriodInitialized(conn, {
+      userId,
+      jurusan,
+      academicYear,
+      semester,
+      prodis,
+    });
+
+    const prevInfo = await findPreviousLaboranPeriod(conn, {
+      userId,
+      academicYear,
+      semester,
+    });
+
+    if (!prevInfo.hasData) {
+      await conn.commit();
+      const payload = await buildLaboranPeriodPayload(conn, {
+        userId,
+        jurusan,
+        academicYear,
+        semester,
+        prodis,
+      });
+      return res.json({
+        status: 'success',
+        copiedCount: 0,
+        sourcePeriod: null,
+        message: `Tidak ada data semester ${semester.toLowerCase()} sebelumnya yang dapat disalin.`,
+        ...payload,
+      });
+    }
+
+    const [prevRows] = await conn.query(
+      `SELECT prodi, course_code, course_name, score
+       FROM kompetensi_laboran
+       WHERE user_id = ?
+         AND academic_year = ?
+         AND semester = ?
+         AND is_skipped = 0
+         AND score IS NOT NULL`,
+      [userId, prevInfo.academicYear, semester]
+    );
+
+    const prevMap = new Map();
+    for (const r of prevRows) {
+      prevMap.set(
+        makeEquivalenceMemberKey(r.prodi, r.course_code, r.course_name),
+        Number(r.score)
+      );
+    }
+
+    const [currentRows] = await conn.query(
+      `SELECT id, prodi, course_code, course_name, course_semester, score, is_skipped
+       FROM kompetensi_laboran
+       WHERE user_id = ? AND academic_year = ? AND semester = ?`,
+      [userId, academicYear, semester]
+    );
+
+    const equivalenceMaps = await loadEquivalenceMaps(conn, jurusan);
+    let copiedCount = 0;
+    const copiedChanges = [];
+
+    for (const row of currentRows) {
+      if (!isCourseAllowedForProdiAndSemester(row.prodi, row.course_semester, semester)) {
+        continue;
+      }
+      // Hanya isi yang masih kosong (jangan timpa isian baru atau yang dilewati)
+      const isEmpty = (row.score === null || row.score === undefined) && !row.is_skipped;
+      if (!isEmpty) continue;
+
+      const prevScore = prevMap.get(
+        makeEquivalenceMemberKey(row.prodi, row.course_code, row.course_name)
+      );
+      if (prevScore === undefined) continue;
+
+      await conn.query(
+        `UPDATE kompetensi_laboran
+         SET score = ?, previous_score = ?, is_skipped = 0, from_previous = 1
+         WHERE id = ?`,
+        [prevScore, prevScore, row.id]
+      );
+      copiedCount += 1;
+      copiedChanges.push({
+        prodi: row.prodi,
+        code: row.course_code,
+        name: row.course_name,
+        score: prevScore,
+      });
+    }
+
+    // Sinkronkan hanya ke anggota kelompok setara yang masih kosong
+    for (const ch of copiedChanges) {
+      const eqMeta = equivalenceMaps.resolveForCourse(ch);
+      if (!eqMeta.equivalenceGroupId) continue;
+      const members = equivalenceMaps.membersByGroupId.get(eqMeta.equivalenceGroupId) || [];
+      for (const m of members) {
+        const [updateRes] = await conn.query(
+          `UPDATE kompetensi_laboran
+           SET score = ?, previous_score = ?, is_skipped = 0, from_previous = 1
+           WHERE user_id = ? AND academic_year = ? AND semester = ? AND prodi = ? AND course_code = ? AND course_name = ?
+             AND score IS NULL AND is_skipped = 0`,
+          [ch.score, ch.score, userId, academicYear, semester, m.prodi, m.code, m.name]
+        );
+        if (updateRes.affectedRows > 0) {
+          copiedCount += updateRes.affectedRows;
+        }
+      }
+    }
+
+    await conn.commit();
+
+    const payload = await buildLaboranPeriodPayload(conn, {
+      userId,
+      jurusan,
+      academicYear,
+      semester,
+      prodis,
+    });
+
+    return res.json({
+      status: 'success',
+      copiedCount,
+      sourcePeriod: { academicYear: prevInfo.academicYear, semester },
+      message:
+        copiedCount > 0
+          ? `${copiedCount} nilai berhasil disalin dari semester ${semester.toLowerCase()} ${prevInfo.academicYear}.`
+          : `Semua mata kuliah yang cocok sudah terisi atau dilewati.`,
+      ...payload,
+    });
+  } catch (error) {
+    await conn.rollback();
+    console.error('usePreviousPeriod laboran error:', error);
+    return res.status(500).json({
+      status: 'error',
+      message: 'Gagal menyalin data semester sebelumnya.',
+    });
+  } finally {
+    conn.release();
+  }
+};
+
 const saveCompetencyDraft = async (req, res) => {
-  const academicYear = (req.body?.academicYear || '2026/2027').trim();
-  const semester = req.body?.semester === 'Genap' ? 'Genap' : 'Ganjil';
+  const academicYear = (req.body?.academicYear || ACTIVE_PERIOD.academicYear).trim();
+  const semester =
+    req.body?.semester === 'Genap'
+      ? 'Genap'
+      : req.body?.semester === 'Ganjil'
+        ? 'Ganjil'
+        : ACTIVE_PERIOD.semester;
   const coursesByProdi = req.body?.coursesByProdi || {};
-  const skippedProdis = req.body?.skippedProdis || {};
+  const visitedProdis = req.body?.visitedProdis || {};
   const userId = req.user.id;
   const jurusan = await resolveUserJurusan(req.user);
   const prodis = getProdisByJurusan(jurusan);
@@ -780,14 +1194,23 @@ const saveCompetencyDraft = async (req, res) => {
       semester,
       prodis,
       coursesByProdi,
-      skippedProdis,
+      visitedProdis,
       markSubmitted: false,
     });
     await conn.commit();
 
+    const payload = await buildLaboranPeriodPayload(conn, {
+      userId,
+      jurusan,
+      academicYear,
+      semester,
+      prodis,
+    });
+
     return res.json({
       status: 'success',
       message: 'Draf matriks kompetensi berhasil disimpan.',
+      ...payload,
     });
   } catch (error) {
     await conn.rollback();
@@ -802,10 +1225,15 @@ const saveCompetencyDraft = async (req, res) => {
 };
 
 const submitCompetencies = async (req, res) => {
-  const academicYear = (req.body?.academicYear || '2026/2027').trim();
-  const semester = req.body?.semester === 'Genap' ? 'Genap' : 'Ganjil';
+  const academicYear = (req.body?.academicYear || ACTIVE_PERIOD.academicYear).trim();
+  const semester =
+    req.body?.semester === 'Genap'
+      ? 'Genap'
+      : req.body?.semester === 'Ganjil'
+        ? 'Ganjil'
+        : ACTIVE_PERIOD.semester;
   const coursesByProdi = req.body?.coursesByProdi || {};
-  const skippedProdis = req.body?.skippedProdis || {};
+  const visitedProdis = req.body?.visitedProdis || {};
   const userId = req.user.id;
   const jurusan = await resolveUserJurusan(req.user);
   const prodis = getProdisByJurusan(jurusan);
@@ -818,26 +1246,20 @@ const submitCompetencies = async (req, res) => {
     });
   }
 
-  const mandatoryProdis = prodis.filter((p) => !skippedProdis[p]);
-  if (mandatoryProdis.length === 0) {
-    return res.status(400).json({
-      status: 'error',
-      message: 'Minimal satu program studi harus diisi sebelum mengirim formulir.',
-    });
-  }
-
-  const incompleteProdi = mandatoryProdis.find((prodiName) => {
-    const list = Array.isArray(coursesByProdi?.[prodiName])
+  // Setiap prodi tidak boleh menyisakan mata kuliah kosong (setiap MK harus Terisi atau Dilewati)
+  const incompleteProdi = prodis.find((prodiName) => {
+    const list = (Array.isArray(coursesByProdi?.[prodiName])
       ? coursesByProdi[prodiName]
-      : [];
-    if (list.length === 0) return true;
-    return list.some((c) => parseScoreOrNull(c.score) === null);
+      : []
+    ).filter((c) => isCourseAllowedForProdiAndSemester(prodiName, c.semester, semester));
+    if (list.length === 0) return false;
+    return list.some((c) => !c.skipped && parseScoreOrNull(c.score) === null);
   });
 
   if (incompleteProdi) {
     return res.status(400).json({
       status: 'error',
-      message: `Masih ada mata kuliah yang belum diisi pada program studi ${incompleteProdi}.`,
+      message: `Masih ada mata kuliah yang kosong pada program studi ${incompleteProdi}. Isi atau pilih "Lanjut tanpa mengisi".`,
     });
   }
 
@@ -858,7 +1280,7 @@ const submitCompetencies = async (req, res) => {
       semester,
       prodis,
       coursesByProdi,
-      skippedProdis,
+      visitedProdis,
       markSubmitted: true,
     });
     await conn.query(
@@ -867,10 +1289,19 @@ const submitCompetencies = async (req, res) => {
     );
     await conn.commit();
 
+    const payload = await buildLaboranPeriodPayload(conn, {
+      userId,
+      jurusan,
+      academicYear,
+      semester,
+      prodis,
+    });
+
     return res.json({
       status: 'success',
       submittedAt,
       message: 'Matriks kompetensi berhasil dikirim!',
+      ...payload,
     });
   } catch (error) {
     await conn.rollback();
@@ -893,6 +1324,7 @@ module.exports = {
   updateRoom,
   importRooms,
   getCompetencies,
+  usePreviousPeriod,
   saveCompetencyDraft,
   submitCompetencies,
 };

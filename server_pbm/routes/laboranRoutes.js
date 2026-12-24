@@ -8,6 +8,7 @@ const {
   updateRoom,
   importRooms,
   getCompetencies,
+  usePreviousPeriod,
   saveCompetencyDraft,
   submitCompetencies,
 } = require('../controllers/laboranController');
@@ -30,6 +31,7 @@ router.put('/sarpras/:id', updateRoom);
 
 // Formulir Kompetensi Laboran
 router.get('/competencies', getCompetencies);
+router.post('/competencies/use-previous', usePreviousPeriod);
 router.put('/competencies/draft', saveCompetencyDraft);
 router.post('/competencies/submit', submitCompetencies);
 

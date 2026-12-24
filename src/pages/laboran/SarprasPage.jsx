@@ -7,6 +7,10 @@ import SarprasFormDialog from '../../components/laboran/SarprasFormDialog';
 import SarprasImportDialog from '../../components/laboran/SarprasImportDialog';
 import SarprasCategoryDialog from '../../components/laboran/SarprasCategoryDialog';
 import Toast from '../../components/common/Toast';
+import PageHeader from '../../components/common/PageHeader';
+import { ImporExcelButton, EksporExcelButton } from '../../components/common/ExcelButton';
+import { useAuth } from '../../context/AuthContext';
+import { getUserPageSubtitle } from '../../utils/userDisplay';
 import {
   DEFAULT_ROOM_CATEGORIES,
   SARPRAS_FILTER_STATUSES,
@@ -23,6 +27,7 @@ import {
 } from '../../services/sarprasService';
 
 const SarprasPage = () => {
+  const { user } = useAuth();
   const [rooms, setRooms] = useState([]);
   const [categories, setCategories] = useState(DEFAULT_ROOM_CATEGORIES);
   const [isLoading, setIsLoading] = useState(true);
@@ -207,51 +212,40 @@ const SarprasPage = () => {
   return (
     <LaboranLayout>
       {/* Title & Action Buttons Row */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 mb-6">
-        <div>
-          <h2 className="text-[26px] sm:text-[28px] font-bold text-navy leading-tight">
-            Sarana dan Prasarana
-          </h2>
-          <p className="text-[14px] sm:text-[15px] text-slate mt-1 font-normal">
-            Kelola data ruang kelas, laboratorium, dan peralatan pendukung PBM.
-          </p>
-        </div>
+      <PageHeader
+        title="Sarana dan Prasarana"
+        subtitle={getUserPageSubtitle(user, 'Laboran')}
+        actions={
+          <>
+            <button
+              type="button"
+              onClick={() => setIsCategoryDialogOpen(true)}
+              className="h-[44px] px-4 bg-white border border-line hover:bg-slate/5 text-navy font-semibold text-[14px] rounded-[10px] transition-colors cursor-pointer inline-flex items-center gap-2 focus:outline-none focus:ring-2 focus:ring-royal-blue"
+            >
+              <Tags size={16} />
+              <span>Kelola Kategori</span>
+            </button>
 
-        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-          <button
-            type="button"
-            onClick={() => setIsCategoryDialogOpen(true)}
-            className="h-[44px] px-4 bg-white border border-line hover:bg-slate/5 text-navy font-semibold text-[14px] rounded-[10px] transition-colors cursor-pointer inline-flex items-center gap-2 focus:outline-none focus:ring-2 focus:ring-royal-blue"
-          >
-            <Tags size={16} />
-            <span>Kelola Kategori</span>
-          </button>
+            <ImporExcelButton
+              size="lg"
+              onClick={() => setIsImportDialogOpen(true)}
+            />
 
-          <button
-            type="button"
-            onClick={() => setIsImportDialogOpen(true)}
-            className="h-[44px] px-5 bg-amber hover:bg-[#FFBA3D] text-amber-ink font-bold text-[14px] rounded-[10px] transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-amber"
-          >
-            Impor Excel
-          </button>
+            <EksporExcelButton
+              size="lg"
+              onClick={handleExport}
+            />
 
-          <button
-            type="button"
-            onClick={handleExport}
-            className="h-[44px] px-5 bg-amber hover:bg-[#FFBA3D] text-amber-ink font-bold text-[14px] rounded-[10px] transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-amber"
-          >
-            Ekspor Excel
-          </button>
-
-          <button
-            type="button"
-            onClick={handleOpenAdd}
-            className="h-[44px] px-5 bg-royal-blue hover:bg-[#153eb5] active:scale-[0.98] text-white font-bold text-[14px] rounded-[10px] transition-all duration-200 cursor-pointer shadow-xs focus:outline-none focus:ring-2 focus:ring-royal-blue inline-flex items-center"
-          >
-            <span>+ Tambah Data</span>
-          </button>
-        </div>
-      </div>
+            <button
+              type="button"
+              onClick={handleOpenAdd}
+              className="h-[44px] px-5 bg-royal-blue hover:bg-[#153eb5] active:scale-[0.98] text-white font-bold text-[14px] rounded-[10px] transition-all duration-200 cursor-pointer shadow-xs focus:outline-none focus:ring-2 focus:ring-royal-blue inline-flex items-center"
+            >
+              <span>+ Tambah Data</span>
+            </button>
+          </>
+        }
+      />
 
       {/* Filter Row: Pencarian + Dropdown Kategori + Dropdown Status */}
       <div className="flex flex-col md:flex-row items-stretch md:items-center gap-3.5 mb-6">

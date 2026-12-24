@@ -16,61 +16,61 @@ const SarprasTable = ({
   return (
     <div className="w-full bg-white rounded-[14px] border border-line overflow-hidden shadow-2xs">
       <div className="overflow-x-auto">
-        <table className="w-full text-left border-collapse min-w-[880px]">
+        <table className="w-full text-left border-collapse min-w-[780px] lg:min-w-0">
           <thead>
             <tr className="border-b border-line bg-white text-slate">
               <th
                 scope="col"
-                className="py-3.5 px-4 text-[13px] font-bold text-center whitespace-nowrap w-12 sm:w-14"
+                className="py-3.5 px-2.5 xl:px-3 text-[12.5px] font-bold text-center whitespace-nowrap w-11"
               >
                 No
               </th>
               <th
                 scope="col"
-                className="py-3.5 px-5 text-[13px] font-bold whitespace-nowrap"
+                className="py-3.5 px-2.5 xl:px-3.5 text-[12.5px] font-bold whitespace-nowrap"
               >
                 Kode ruang
               </th>
               <th
                 scope="col"
-                className="py-3.5 px-5 text-[13px] font-bold whitespace-nowrap"
+                className="py-3.5 px-2.5 xl:px-3.5 text-[12.5px] font-bold whitespace-nowrap"
               >
                 Nama ruang
               </th>
               <th
                 scope="col"
-                className="py-3.5 px-5 text-[13px] font-bold whitespace-nowrap"
+                className="py-3.5 px-2.5 xl:px-3.5 text-[12.5px] font-bold whitespace-nowrap"
               >
                 Kategori
               </th>
               <th
                 scope="col"
-                className="py-3.5 px-5 text-[13px] font-bold whitespace-nowrap"
+                className="py-3.5 px-2.5 xl:px-3.5 text-[12.5px] font-bold whitespace-nowrap"
               >
                 Fasilitas
               </th>
               <th
                 scope="col"
-                className="py-3.5 px-5 text-[13px] font-bold text-center whitespace-nowrap"
+                className="py-3.5 px-2.5 xl:px-3 text-[12.5px] font-bold text-center whitespace-nowrap"
               >
                 Kapasitas
               </th>
               <th
                 scope="col"
-                className="py-3.5 px-5 text-[13px] font-bold whitespace-nowrap"
+                className="py-3.5 px-2.5 xl:px-3.5 text-[12.5px] font-bold whitespace-nowrap"
               >
                 Lokasi
               </th>
               <th
                 scope="col"
-                className="py-3.5 px-5 text-[13px] font-bold text-center whitespace-nowrap"
+                className="py-3.5 px-2.5 xl:px-3.5 text-[12.5px] font-bold text-center whitespace-nowrap"
               >
                 Status
               </th>
               {showActions && (
                 <th
                   scope="col"
-                  className="py-3.5 px-5 text-[13px] font-bold text-center whitespace-nowrap"
+                  className="py-3.5 px-2.5 xl:px-3 text-[12.5px] font-bold text-center whitespace-nowrap"
                 >
                   Aksi
                 </th>
@@ -113,46 +113,46 @@ const SarprasTable = ({
                     className="hover:bg-slate/5 transition-colors duration-150"
                   >
                     {/* No */}
-                    <td className="py-4 px-4 text-[14px] text-slate font-medium text-center whitespace-nowrap">
+                    <td className="py-3.5 px-2.5 xl:px-3 text-[13.5px] text-slate font-medium text-center whitespace-nowrap">
                       {rowNumber}
                     </td>
 
                     {/* Kode ruang */}
-                    <td className="py-4 px-5 text-[14px] font-semibold text-ink whitespace-nowrap">
+                    <td className="py-3.5 px-2.5 xl:px-3.5 text-[13.5px] font-semibold text-ink whitespace-nowrap">
                       {room.code}
                     </td>
 
                     {/* Nama ruang */}
-                    <td className="py-4 px-5 text-[14px] text-ink font-normal whitespace-nowrap">
+                    <td className="py-3.5 px-2.5 xl:px-3.5 text-[13.5px] text-ink font-normal leading-snug">
                       {room.name}
                     </td>
 
                     {/* Kategori */}
-                    <td className="py-4 px-5 whitespace-nowrap">
-                      <span className="inline-flex px-3 py-1 bg-tint text-royal-blue text-[12px] font-semibold rounded-full">
+                    <td className="py-3.5 px-2.5 xl:px-3.5 whitespace-nowrap">
+                      <span className="inline-flex px-2.5 py-1 bg-tint text-royal-blue text-[12px] font-semibold rounded-full">
                         {room.category}
                       </span>
                     </td>
 
                     {/* Fasilitas */}
-                    <td className="py-4 px-5 text-[13px] text-slate max-w-[260px]">
+                    <td className="py-3.5 px-2.5 xl:px-3.5 text-[12.5px] text-slate leading-relaxed max-w-[230px]">
                       {room.facilities || '—'}
                     </td>
 
                     {/* Kapasitas */}
-                    <td className="py-4 px-5 text-[14px] text-slate text-center font-medium">
+                    <td className="py-3.5 px-2.5 xl:px-3 text-[13.5px] text-slate text-center font-medium whitespace-nowrap">
                       {room.capacity}
                     </td>
 
                     {/* Lokasi */}
-                    <td className="py-4 px-5 text-[14px] text-slate whitespace-nowrap">
+                    <td className="py-3.5 px-2.5 xl:px-3.5 text-[13px] text-slate leading-snug">
                       {locationText}
                     </td>
 
                     {/* Status */}
-                    <td className="py-4 px-5 text-center whitespace-nowrap">
+                    <td className="py-3.5 px-2.5 xl:px-3.5 text-center whitespace-nowrap">
                       <span
-                        className={`inline-flex items-center gap-1.5 px-3 py-1 text-[12px] font-semibold rounded-full ${statusMeta.badgeClass}`}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-[12px] font-semibold rounded-full ${statusMeta.badgeClass}`}
                       >
                         {statusMeta.label}
                       </span>
@@ -160,11 +160,11 @@ const SarprasTable = ({
 
                     {/* Aksi: Icon-only */}
                     {showActions && (
-                      <td className="py-4 px-5 text-center whitespace-nowrap">
+                      <td className="py-3.5 px-2.5 xl:px-3 text-center whitespace-nowrap">
                         <button
                           type="button"
                           onClick={() => onEdit(room)}
-                          className="w-9 h-9 border border-line rounded-[8px] bg-white text-navy hover:bg-tint hover:text-royal-blue hover:border-royal-blue/40 transition-colors inline-flex items-center justify-center focus:outline-none focus:ring-2 focus:ring-royal-blue cursor-pointer"
+                          className="w-8 h-8 xl:w-9 xl:h-9 border border-line rounded-[8px] bg-white text-navy hover:bg-tint hover:text-royal-blue hover:border-royal-blue/40 transition-colors inline-flex items-center justify-center focus:outline-none focus-visible:ring-2 focus-visible:ring-royal-blue cursor-pointer"
                           title={`Ubah data ruang ${room.code}`}
                           aria-label={`Ubah data ruang ${room.code}`}
                         >

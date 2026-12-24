@@ -12,106 +12,30 @@ import {
 } from 'lucide-react';
 import LaboranLayout from '../../components/laboran/LaboranLayout';
 import CompetencyScaleGuide from '../../components/laboran/CompetencyScaleGuide';
+import CompetencyPeriodHeaderActions from '../../components/competency/CompetencyPeriodHeaderActions';
+import ProdiStepNavigator from '../../components/competency/ProdiStepNavigator';
 import Toast from '../../components/common/Toast';
+import PageHeader from '../../components/common/PageHeader';
 import { useAuth } from '../../context/AuthContext';
+import { getUserPageSubtitle } from '../../utils/userDisplay';
 import {
-  ACADEMIC_YEARS,
-  SEMESTERS,
+  ACTIVE_COMPETENCY_PERIOD,
   SCORE_OPTIONS,
+  getAllowedSemestersForProdi,
   getPeriodDeadlineInfo,
   getLaboranProdis,
+  getCourseRowStatus,
+  getProdiStepSummary,
 } from '../../constants/laboranCompetencyConstants';
 import {
   fetchLaboranCompetencyPeriod,
+  applyPreviousLaboranCompetencies,
   saveDraftLaboranCompetencies,
   submitLaboranCompetencies,
   isCourseInSemester,
 } from '../../services/laboranCompetencyService';
 
-// Custom Dropdown for Period Header (Tahun Ajaran, Semester)
-const PeriodDropdown = ({
-  label,
-  options,
-  value,
-  onChange,
-  widthClass = 'w-auto',
-}) => {
-  const [isOpen, setIsOpen] = useState(false);
-  const ref = useRef(null);
-
-  useEffect(() => {
-    const handleClickOutside = (e) => {
-      if (ref.current && !ref.current.contains(e.target)) {
-        setIsOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
-
-  return (
-    <div className={`relative ${widthClass}`} ref={ref}>
-      <button
-        type="button"
-        onClick={() => setIsOpen(!isOpen)}
-        className={`w-full h-[48px] px-3 bg-white border rounded-[10px] flex items-center justify-between gap-2 text-left transition-all cursor-pointer ${
-          isOpen
-            ? 'border-royal-blue ring-2 ring-royal-blue/20'
-            : 'border-line hover:border-slate/40 shadow-2xs'
-        }`}
-        aria-haspopup="listbox"
-        aria-expanded={isOpen}
-      >
-        <div className="min-w-0">
-          <span className="block text-[10px] text-royal-blue font-bold leading-tight truncate">
-            {label}
-          </span>
-          <span className="block text-[13px] font-bold text-ink leading-tight mt-0.5 truncate">
-            {value}
-          </span>
-        </div>
-        <ChevronDown
-          size={16}
-          className={`text-slate shrink-0 transition-transform duration-200 ${
-            isOpen ? 'rotate-180' : ''
-          }`}
-        />
-      </button>
-
-      {isOpen && (
-        <div
-          className="absolute right-0 mt-1.5 w-full min-w-[130px] bg-white border border-line rounded-[12px] p-1.5 shadow-xl z-30 animate-fade-in space-y-1"
-          role="listbox"
-        >
-          {options.map((opt) => {
-            const isSelected = value === opt;
-            return (
-              <button
-                key={opt}
-                type="button"
-                onClick={() => {
-                  onChange(opt);
-                  setIsOpen(false);
-                }}
-                className={`w-full text-left px-3 py-2 rounded-[8px] text-[13px] transition-colors cursor-pointer ${
-                  isSelected
-                    ? 'bg-tint text-royal-blue font-semibold border border-royal-blue/50'
-                    : 'text-ink font-normal hover:bg-slate/5'
-                }`}
-                role="option"
-                aria-selected={isSelected}
-              >
-                {opt}
-              </button>
-            );
-          })}
-        </div>
-      )}
-    </div>
-  );
-};
-
-const getProdiStatusBadgeClass = (status) => {
+const getRowStatusBadgeClass = (status) => {
   if (status === 'Terisi') {
     return 'bg-success-bg text-success-text';
   }
@@ -121,15 +45,53 @@ const getProdiStatusBadgeClass = (status) => {
   return 'bg-[#FEE4E2] text-danger';
 };
 
+const applyCourseScoreToMatrix = (matrix, targetProdi, targetCourse, newScore) => {
+  const updated = {};
+  const isClearing = newScore === '';
+  const groupId = !isClearing ? targetCourse?.equivalenceGroupId : null;
+
+  for (const [prodiName, list] of Object.entries(matrix || {})) {
+    updated[prodiName] = (list || []).map((c) => {
+      const isDirectTarget = prodiName === targetProdi && c.id === targetCourse.id;
+      const isGroupSibling =
+        groupId && c.equivalenceGroupId && c.equivalenceGroupId === groupId;
+
+      if (!isDirectTarget && !isGroupSibling) {
+        return c;
+      }
+
+      if (isClearing) {
+        return {
+          ...c,
+          score: null,
+          skipped: false,
+          fromPrevious: false,
+        };
+      }
+
+      return {
+        ...c,
+        score: newScore,
+        skipped: false,
+        fromPrevious: false,
+      };
+    });
+  }
+
+  return updated;
+};
+
 const LaboranCompetencyPage = () => {
   const { user } = useAuth();
   const userJurusan = user?.jurusan || 'Teknik Informatika';
 
-  // Period filter states
-  const [academicYear, setAcademicYear] = useState('2026/2027');
-  const [semester, setSemester] = useState('Ganjil');
+  // Periode aktif dikunci dari sistem (ditampilkan sebagai teks)
+  const [academicYear, setAcademicYear] = useState(
+    ACTIVE_COMPETENCY_PERIOD.academicYear
+  );
+  const [semester, setSemester] = useState(ACTIVE_COMPETENCY_PERIOD.semester);
 
-  // Stepper state per Program Studi (FR-57)
+  // Stepper state per Program Studi
   const [prodiList, setProdiList] = useState(() =>
     getLaboranProdis(userJurusan)
   );
@@ -141,12 +103,14 @@ const LaboranCompetencyPage = () => {
   const [isSemesterDropdownOpen, setIsSemesterDropdownOpen] = useState(false);
   const semesterDropdownRef = useRef(null);
 
-  // Courses, skipped prodis, and submission state
+  // Courses, visited prodis, previous period info, and submission state
   const [coursesByProdi, setCoursesByProdi] = useState({});
-  const [skippedProdis, setSkippedProdis] = useState({});
+  const [visitedProdis, setVisitedProdis] = useState({});
+  const [previousPeriodInfo, setPreviousPeriodInfo] = useState({ hasData: false });
   const [submittedAt, setSubmittedAt] = useState(null);
   const [serverDeadlineInfo, setServerDeadlineInfo] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [isCopyingPrevious, setIsCopyingPrevious] = useState(false);
 
   // Read-only description tooltip popover
   const [activeCourseDesc, setActiveCourseDesc] = useState(null);
@@ -160,6 +124,19 @@ const LaboranCompetencyPage = () => {
     setToast({ message, type });
   };
 
+  const applyServerPayload = useCallback((data) => {
+    if (data.activePeriod) {
+      setAcademicYear(data.activePeriod.academicYear || '2026/2027');
+      setSemester(data.activePeriod.semester || 'Ganjil');
+    }
+    setProdiList(data.prodis || []);
+    setCoursesByProdi(data.coursesByProdi || {});
+    setVisitedProdis(data.visitedProdis || {});
+    setPreviousPeriodInfo(data.previousPeriodInfo || { hasData: false });
+    setSubmittedAt(data.submittedAt || null);
+    setServerDeadlineInfo(data.deadlineInfo || null);
+  }, []);
+
   const deadlineInfo =
     serverDeadlineInfo || getPeriodDeadlineInfo(academicYear, semester);
   const isReadOnly = deadlineInfo.isExpired;
@@ -167,21 +144,14 @@ const LaboranCompetencyPage = () => {
   const loadData = useCallback(async () => {
     setIsLoading(true);
     try {
-      const data = await fetchLaboranCompetencyPeriod({
-        academicYear,
-        semester,
-      });
-      setProdiList(data.prodis);
-      setCoursesByProdi(data.coursesByProdi);
-      setSkippedProdis(data.skippedProdis || {});
-      setSubmittedAt(data.submittedAt || null);
-      setServerDeadlineInfo(data.deadlineInfo || null);
+      const data = await fetchLaboranCompetencyPeriod();
+      applyServerPayload(data);
     } catch (err) {
       showToast(err.message || 'Gagal memuat data kompetensi.', 'error');
     } finally {
       setIsLoading(false);
     }
-  }, [academicYear, semester]);
+  }, [applyServerPayload]);
 
   useEffect(() => {
     loadData();
@@ -229,64 +199,39 @@ const LaboranCompetencyPage = () => {
   const safeStepIndex = Math.min(currentStep, Math.max(0, prodiList.length - 1));
   const activeProdi = prodiList[safeStepIndex] || '';
   const isLastStep = safeStepIndex === prodiList.length - 1;
-  const isCurrentSkipped = Boolean(skippedProdis[activeProdi]);
 
-  const handleAcademicYearChange = (nextYear) => {
-    setAcademicYear(nextYear);
-    setServerDeadlineInfo(null);
-    setCurrentStep(0);
-    setSearchQuery('');
-    setSelectedSemesterFilter('all');
-    setActiveCourseDesc(null);
-  };
-
-  const handleSemesterPeriodChange = (nextSemester) => {
-    setSemester(nextSemester);
-    setServerDeadlineInfo(null);
-    setCurrentStep(0);
-    setSearchQuery('');
-    setSelectedSemesterFilter('all');
-    setActiveCourseDesc(null);
-  };
-
-  // Handle score change for a specific course (auto un-skips prodi if filled)
-  const handleScoreChange = (courseId, newScore) => {
-    if (isReadOnly) return;
-
-    setCoursesByProdi((prev) => {
-      const currentList = prev[activeProdi] || [];
-      const updatedList = currentList.map((c) =>
-        c.id === courseId
-          ? { ...c, score: newScore === '' ? null : newScore }
-          : c
-      );
-      return {
-        ...prev,
-        [activeProdi]: updatedList,
-      };
-    });
-
-    if (newScore !== '' && skippedProdis[activeProdi]) {
-      setSkippedProdis((prev) => {
-        const next = { ...prev };
-        delete next[activeProdi];
-        return next;
+  // Salin data periode sejenis sebelumnya hanya untuk baris yang masih kosong
+  const handleUsePreviousPeriod = async () => {
+    if (isReadOnly || isCopyingPrevious || !previousPeriodInfo?.hasData) return;
+    setIsCopyingPrevious(true);
+    try {
+      const res = await applyPreviousLaboranCompetencies({
+        academicYear,
+        semester,
       });
+      applyServerPayload(res);
+      showToast(
+        res.message ||
+          `Data semester ${semester.toLowerCase()} sebelumnya berhasil diterapkan.`
+      );
+    } catch (err) {
+      showToast(err.message || 'Gagal mengambil data semester sebelumnya.', 'error');
+    } finally {
+      setIsCopyingPrevious(false);
     }
   };
 
-  const handleUnSkipCurrentProdi = () => {
+  // Ubah nilai satu mata kuliah (sinkron otomatis ke kelompok mata kuliah setara antar prodi)
+  const handleScoreChange = (course, newScore) => {
     if (isReadOnly) return;
-    setSkippedProdis((prev) => {
-      const next = { ...prev };
-      delete next[activeProdi];
-      return next;
-    });
+    setCoursesByProdi((prev) =>
+      applyCourseScoreToMatrix(prev, activeProdi, course, newScore)
+    );
   };
 
-  // Courses for active prodi in active semester (Ganjil: 1,3,5,7 | Genap: 2,4,6,8)
+  // Mata kuliah prodi aktif yang sesuai semester & jenjang prodi (D3: 1,3,5 / 2,4,6 | D4: 1,3,5,7 / 2,4,6,8)
   const periodCoursesForProdi = (coursesByProdi[activeProdi] || []).filter(
-    (c) => isCourseInSemester(c, semester)
+    (c) => isCourseInSemester(c, semester, activeProdi)
   );
 
   // Filtered by search & semester dropdown
@@ -304,114 +249,154 @@ const LaboranCompetencyPage = () => {
     return matchesSearch && matchesSemester;
   });
 
-  // Compute per-prodi statuses across all N program studi
-  const getProdiStatus = (prodiName) => {
-    if (skippedProdis[prodiName]) return 'Dilewati';
+  // Hitung status & warna tombol tiap prodi
+  const prodiSummaries = prodiList.map((prodiName) => {
     const list = (coursesByProdi[prodiName] || []).filter((c) =>
-      isCourseInSemester(c, semester)
+      isCourseInSemester(c, semester, prodiName)
     );
-    if (list.length === 0) return 'Belum diisi';
-    const allFilled = list.every(
-      (c) => c.score !== null && c.score !== undefined && c.score !== ''
-    );
-    return allFilled ? 'Terisi' : 'Belum diisi';
-  };
+    return {
+      name: prodiName,
+      ...getProdiStepSummary(list, Boolean(visitedProdis[prodiName])),
+    };
+  });
 
-  const prodiStatuses = prodiList.map((p) => ({
-    name: p,
-    status: getProdiStatus(p),
-  }));
+  const activeProdiSummary =
+    prodiSummaries[safeStepIndex] || {
+      total: 0,
+      filled: 0,
+      skipped: 0,
+      empty: 0,
+      color: 'white',
+    };
 
-  const skippedCount = prodiStatuses.filter(
-    (p) => p.status === 'Dilewati'
-  ).length;
-  const mandatoryProdisCount = prodiList.length - skippedCount;
-  const completedMandatoryCount = prodiStatuses.filter(
-    (p) => p.status === 'Terisi'
-  ).length;
+  const greenCount = prodiSummaries.filter((p) => p.color === 'green').length;
+  const yellowCount = prodiSummaries.filter((p) => p.color === 'yellow').length;
+  const redCount = prodiSummaries.filter((p) => p.color === 'red').length;
+  const whiteCount = prodiSummaries.filter((p) => p.color === 'white').length;
 
+  // Kirim hanya aktif di langkah terakhir jika tidak ada prodi Putih atau Merah
   const canSubmit =
     !isReadOnly &&
     !isSubmitting &&
-    mandatoryProdisCount > 0 &&
-    completedMandatoryCount === mandatoryProdisCount;
+    prodiList.length > 0 &&
+    whiteCount === 0 &&
+    redCount === 0;
 
-  const activeProdiFilledCount = periodCoursesForProdi.filter(
-    (c) => c.score !== null && c.score !== undefined && c.score !== ''
-  ).length;
-  const activeProdiStatus = getProdiStatus(activeProdi);
+  const allowedSemestersForActiveProdi = getAllowedSemestersForProdi(
+    activeProdi,
+    semester
+  );
+  const semesterFilterOptions = [
+    { value: 'all', label: 'Semua Semester' },
+    ...allowedSemestersForActiveProdi.map((sem) => ({
+      value: String(sem),
+      label: `Semester ${sem}`,
+    })),
+  ];
 
-  const semesterFilterOptions =
-    semester === 'Ganjil'
-      ? [
-          { value: 'all', label: 'Semua Semester' },
-          { value: '1', label: 'Semester 1' },
-          { value: '3', label: 'Semester 3' },
-          { value: '5', label: 'Semester 5' },
-          { value: '7', label: 'Semester 7' },
-        ]
-      : [
-          { value: 'all', label: 'Semua Semester' },
-          { value: '2', label: 'Semester 2' },
-          { value: '4', label: 'Semester 4' },
-          { value: '6', label: 'Semester 6' },
-          { value: '8', label: 'Semester 8' },
-        ];
+  const resetStepFilters = () => {
+    setSearchQuery('');
+    setSelectedSemesterFilter('all');
+    setActiveCourseDesc(null);
+  };
 
   const handleGoPrev = () => {
     if (safeStepIndex > 0) {
       setCurrentStep(safeStepIndex - 1);
-      setSearchQuery('');
-      setSelectedSemesterFilter('all');
-      setActiveCourseDesc(null);
+      resetStepFilters();
     }
   };
 
-  const handleGoNext = () => {
+  const persistDraftSilently = async (nextMatrix, nextVisited) => {
+    try {
+      const res = await saveDraftLaboranCompetencies({
+        academicYear,
+        semester,
+        coursesByProdi: nextMatrix,
+        visitedProdis: nextVisited,
+      });
+      applyServerPayload(res);
+    } catch {
+      // Tetap lanjutkan navigasi UI; pengguna masih bisa menyimpan manual lewat "Simpan draf"
+    }
+  };
+
+  // Lanjut: tandai prodi saat ini sudah dikunjungi (agar menjadi Merah jika masih ada MK kosong)
+  const handleGoNext = async () => {
+    const nextVisited = {
+      ...visitedProdis,
+      [activeProdi]: true,
+    };
+    setVisitedProdis(nextVisited);
+
     if (safeStepIndex < prodiList.length - 1) {
       setCurrentStep(safeStepIndex + 1);
-      setSearchQuery('');
-      setSelectedSemesterFilter('all');
-      setActiveCourseDesc(null);
+      resetStepFilters();
+    }
+
+    if (!isReadOnly) {
+      await persistDraftSilently(coursesByProdi, nextVisited);
     }
   };
 
-  const handleSkipAndNext = () => {
+  // Lanjut tanpa mengisi: hanya MK yang MASIH KOSONG di prodi ini berubah menjadi Dilewati (score '0', skipped true).
+  // MK yang sudah terisi sebelumnya tidak berubah.
+  const handleSkipAndNext = async () => {
     if (isReadOnly) return;
 
-    setSkippedProdis((prev) => ({
-      ...prev,
+    const currentProdiCourses = coursesByProdi[activeProdi] || [];
+    let skippedAdded = 0;
+
+    const updatedProdiCourses = currentProdiCourses.map((c) => {
+      if (!isCourseInSemester(c, semester, activeProdi)) return c;
+      if (getCourseRowStatus(c) === 'Belum diisi') {
+        skippedAdded += 1;
+        return {
+          ...c,
+          score: '0',
+          skipped: true,
+          fromPrevious: false,
+        };
+      }
+      return c;
+    });
+
+    const nextMatrix = {
+      ...coursesByProdi,
+      [activeProdi]: updatedProdiCourses,
+    };
+    const nextVisited = {
+      ...visitedProdis,
       [activeProdi]: true,
-    }));
+    };
+
+    setCoursesByProdi(nextMatrix);
+    setVisitedProdis(nextVisited);
 
     if (safeStepIndex < prodiList.length - 1) {
       setCurrentStep(safeStepIndex + 1);
-      setSearchQuery('');
-      setSelectedSemesterFilter('all');
-      setActiveCourseDesc(null);
-      showToast(
-        `Program studi ${activeProdi} ditandai Dilewati.`,
-        'success'
-      );
-    } else {
-      showToast(
-        `Program studi ${activeProdi} ditandai Dilewati.`,
-        'success'
-      );
+      resetStepFilters();
     }
+
+    await persistDraftSilently(nextMatrix, nextVisited);
+    showToast(
+      skippedAdded > 0
+        ? `${skippedAdded} mata kuliah kosong di ${activeProdi} ditandai Dilewati.`
+        : `Semua mata kuliah di ${activeProdi} sudah memiliki status.`
+    );
   };
 
   const handleSaveDraft = async () => {
     if (isReadOnly || isSubmitting) return;
     setIsSubmitting(true);
     try {
-      await saveDraftLaboranCompetencies({
+      const res = await saveDraftLaboranCompetencies({
         academicYear,
         semester,
-        jurusan: userJurusan,
         coursesByProdi,
-        skippedProdis,
+        visitedProdis,
       });
+      applyServerPayload(res);
       showToast('Draf matriks kompetensi berhasil disimpan.');
     } catch (err) {
       showToast(err.message || 'Gagal menyimpan draf.', 'error');
@@ -427,12 +412,11 @@ const LaboranCompetencyPage = () => {
       const res = await submitLaboranCompetencies({
         academicYear,
         semester,
-        jurusan: userJurusan,
         prodis: prodiList,
         coursesByProdi,
-        skippedProdis,
+        visitedProdis,
       });
-      setSubmittedAt(res.submittedAt);
+      applyServerPayload(res);
       showToast('Penilaian kompetensi berhasil dikirim!');
     } catch (err) {
       showToast(
@@ -446,34 +430,22 @@ const LaboranCompetencyPage = () => {
 
   return (
     <LaboranLayout>
-      {/* Title & Period Dropdowns (Tahun Ajaran & Semester saja) */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 mb-5">
-        <div>
-          <h2 className="text-[26px] sm:text-[28px] font-bold text-navy leading-tight">
-            Matriks Kompetensi Saya
-          </h2>
-          <p className="text-[14px] sm:text-[15px] text-slate mt-1 font-normal">
-            Isi nilai 0–8 untuk tiap mata kuliah yang Anda ampu pada setiap program studi.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2.5">
-          <PeriodDropdown
-            label="Tahun Ajaran"
-            options={ACADEMIC_YEARS}
-            value={academicYear}
-            onChange={handleAcademicYearChange}
-            widthClass="w-[132px]"
+      {/* Title, Periode Aktif Text & Gunakan Data Sebelumnya */}
+      <PageHeader
+        title="Matriks Kompetensi Saya"
+        subtitle={getUserPageSubtitle(user, 'Laboran')}
+        className="mb-5"
+        actions={
+          <CompetencyPeriodHeaderActions
+            academicYear={academicYear}
+            semester={semester}
+            previousPeriodInfo={previousPeriodInfo}
+            isReadOnly={isReadOnly}
+            isCopyingPrevious={isCopyingPrevious}
+            onUsePrevious={handleUsePreviousPeriod}
           />
-          <PeriodDropdown
-            label="Semester"
-            options={SEMESTERS}
-            value={semester}
-            onChange={handleSemesterPeriodChange}
-            widthClass="w-[116px]"
-          />
-        </div>
-      </div>
+        }
+      />
 
       {/* Banner Batas Pengisian */}
       <div
@@ -502,7 +474,7 @@ const LaboranCompetencyPage = () => {
               </span>
             ) : (
               <span className="block sm:inline sm:ml-2 font-normal text-slate">
-                — Anda dapat melewati program studi di luar bidang Anda.
+                — Anda dapat melewati mata kuliah kosong di luar bidang Anda.
               </span>
             )}
           </div>
@@ -530,87 +502,18 @@ const LaboranCompetencyPage = () => {
       {/* Petunjuk Skala Penilaian */}
       <CompetencyScaleGuide />
 
-      {/* Header Langkah Program Studi (FR-57) */}
-      <div className="bg-white border border-line rounded-[14px] p-4 sm:p-5 mb-4 shadow-2xs">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-          <div>
-            <div className="flex flex-wrap items-center gap-2 mb-1.5">
-              <span className="inline-flex items-center px-2.5 py-1 rounded-md bg-tint text-royal-blue text-[12px] font-bold">
-                Program studi {safeStepIndex + 1} dari {prodiList.length}
-              </span>
-              <span
-                className={`inline-flex px-3 py-0.5 rounded-full text-[12px] font-semibold ${getProdiStatusBadgeClass(
-                  activeProdiStatus
-                )}`}
-              >
-                {activeProdiStatus}
-              </span>
-              <span className="text-[12px] text-slate font-medium">
-                ({activeProdiFilledCount} dari {periodCoursesForProdi.length} mata kuliah terisi)
-              </span>
-            </div>
-            <h3 className="text-[19px] sm:text-[21px] font-bold text-navy leading-snug">
-              {activeProdi}
-            </h3>
-          </div>
-
-          {/* Mini Step Progress Pills */}
-          <div
-            className="flex flex-wrap items-center gap-1.5"
-            aria-label="Navigasi langkah program studi"
-          >
-            {prodiStatuses.map((item, idx) => {
-              const isCurrent = idx === safeStepIndex;
-              let pillColor =
-                'bg-white border-line text-slate hover:bg-slate/5';
-              if (isCurrent) {
-                pillColor =
-                  'bg-navy border-navy text-white shadow-xs';
-              } else if (item.status === 'Terisi') {
-                pillColor =
-                  'bg-success-bg border-success-text/20 text-success-text';
-              } else if (item.status === 'Dilewati') {
-                pillColor =
-                  'bg-[#FEF3C7] border-[#D97706]/25 text-[#B45309]';
-              }
-
-              return (
-                <button
-                  key={item.name}
-                  type="button"
-                  onClick={() => {
-                    setCurrentStep(idx);
-                    setSearchQuery('');
-                    setSelectedSemesterFilter('all');
-                    setActiveCourseDesc(null);
-                  }}
-                  title={`${idx + 1}. ${item.name} (${item.status})`}
-                  className={`h-8 min-w-[32px] px-2 rounded-[8px] border text-[12px] font-bold transition-colors cursor-pointer ${pillColor}`}
-                >
-                  {idx + 1}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {isCurrentSkipped && (
-          <div className="mt-3 pt-3 border-t border-line/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[13px] text-[#B45309]">
-            <span>
-              Program studi ini ditandai <strong>Dilewati</strong> (di luar bidang). Mengisi nilai akan mengaktifkan kembali prodi ini.
-            </span>
-            {!isReadOnly && (
-              <button
-                type="button"
-                onClick={handleUnSkipCurrentProdi}
-                className="text-royal-blue font-semibold hover:underline self-start sm:self-auto cursor-pointer"
-              >
-                Batalkan status lewati
-              </button>
-            )}
-          </div>
-        )}
-      </div>
+      {/* Header Langkah Program Studi */}
+      <ProdiStepNavigator
+        safeStepIndex={safeStepIndex}
+        prodiList={prodiList}
+        activeProdi={activeProdi}
+        activeProdiSummary={activeProdiSummary}
+        prodiSummaries={prodiSummaries}
+        onSelectStep={(idx) => {
+          setCurrentStep(idx);
+          resetStepFilters();
+        }}
+      />
 
       {/* Search & Semester Filter Row */}
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3.5 mb-4">
@@ -688,42 +591,48 @@ const LaboranCompetencyPage = () => {
       {/* Table Card */}
       <div className="w-full bg-white rounded-[14px] border border-line overflow-hidden shadow-2xs mb-6">
         <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse min-w-[780px]">
+          <table className="w-full text-left border-collapse min-w-[720px] lg:min-w-0">
             <thead>
               <tr className="border-b border-line bg-white text-slate">
                 <th
                   scope="col"
-                  className="py-3.5 px-6 text-[13px] font-bold whitespace-nowrap"
+                  className="py-3.5 px-3 xl:px-4 text-[13px] font-bold text-center whitespace-nowrap w-14"
+                >
+                  No
+                </th>
+                <th
+                  scope="col"
+                  className="py-3.5 px-3 xl:px-4 text-[13px] font-bold whitespace-nowrap"
                 >
                   Kode
                 </th>
                 <th
                   scope="col"
-                  className="py-3.5 px-6 text-[13px] font-bold whitespace-nowrap"
+                  className="py-3.5 px-3 xl:px-4 text-[13px] font-bold whitespace-nowrap"
                 >
                   Mata kuliah
                 </th>
                 <th
                   scope="col"
-                  className="py-3.5 px-6 text-[13px] font-bold text-center whitespace-nowrap"
+                  className="py-3.5 px-3 xl:px-4 text-[13px] font-bold text-center whitespace-nowrap"
                 >
                   Semester
                 </th>
                 <th
                   scope="col"
-                  className="py-3.5 px-6 text-[13px] font-bold text-center whitespace-nowrap"
+                  className="py-3.5 px-3 xl:px-4 text-[13px] font-bold text-center whitespace-nowrap"
                 >
                   SKS
                 </th>
                 <th
                   scope="col"
-                  className="py-3.5 px-6 text-[13px] font-bold whitespace-nowrap min-w-[280px]"
+                  className="py-3.5 px-3 xl:px-4 text-[13px] font-bold whitespace-nowrap min-w-[230px]"
                 >
                   NILAI (0–8)
                 </th>
                 <th
                   scope="col"
-                  className="py-3.5 px-6 text-[13px] font-bold text-center whitespace-nowrap"
+                  className="py-3.5 px-3 xl:px-4 text-[13px] font-bold text-center whitespace-nowrap"
                 >
                   Status
                 </th>
@@ -733,7 +642,7 @@ const LaboranCompetencyPage = () => {
               {isLoading ? (
                 <tr>
                   <td
-                    colSpan={6}
+                    colSpan={7}
                     className="py-12 text-center text-slate text-[14px]"
                   >
                     Memuat data mata kuliah...
@@ -741,7 +650,7 @@ const LaboranCompetencyPage = () => {
                 </tr>
               ) : filteredCourses.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-12 text-center text-slate">
+                  <td colSpan={7} className="py-12 text-center text-slate">
                     <p className="text-[14px] font-medium text-slate">
                       Tidak ada data mata kuliah yang cocok dengan filter atau pencarian pada semester {semester}.
                     </p>
@@ -749,115 +658,123 @@ const LaboranCompetencyPage = () => {
                 </tr>
               ) : (
                 filteredCourses.map((c, index) => {
-                  const isFilled =
-                    c.score !== null &&
-                    c.score !== undefined &&
-                    c.score !== '';
-                  const hasPrevious =
-                    c.previousScore !== null &&
-                    c.previousScore !== undefined &&
-                    c.previousScore !== '';
-                  const isSameAsPrevious =
-                    hasPrevious && String(c.score) === String(c.previousScore);
-                  const isModifiedFromPrevious =
-                    hasPrevious && String(c.score ?? '') !== String(c.previousScore);
+                  const rowStatus = getCourseRowStatus(c);
+                  const isFilled = rowStatus === 'Terisi';
+                  const isSkippedRow = rowStatus === 'Dilewati';
+                  const selectValue = isSkippedRow
+                    ? '__skipped__'
+                    : c.score ?? '';
 
                   const isDescOpen = activeCourseDesc?.id === c.id;
                   const isNearBottom =
                     index >= Math.max(0, filteredCourses.length - 2);
-
-                  let rowStatus = 'Belum diisi';
-                  if (isCurrentSkipped) {
-                    rowStatus = 'Dilewati';
-                  } else if (isFilled) {
-                    rowStatus = 'Terisi';
-                  }
 
                   return (
                     <tr
                       key={c.id || c.code}
                       className="hover:bg-slate/5 transition-colors duration-150"
                     >
+                      {/* No */}
+                      <td className="py-3.5 px-3 xl:px-4 text-[13.5px] text-center font-semibold text-slate whitespace-nowrap">
+                        {index + 1}
+                      </td>
+
                       {/* Kode */}
-                      <td className="py-4 px-6 text-[14px] font-semibold text-ink whitespace-nowrap">
+                      <td className="py-3.5 px-3 xl:px-4 text-[13.5px] font-semibold text-ink whitespace-nowrap">
                         {c.code}
                       </td>
 
-                      {/* Mata kuliah + read-only info popover */}
-                      <td className="py-4 px-6 text-[14px] text-ink font-semibold whitespace-nowrap">
-                        <div className="relative inline-flex items-center gap-2">
-                          <span>{c.name}</span>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setActiveCourseDesc(isDescOpen ? null : c);
-                            }}
-                            className={`w-5 h-5 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
-                              isDescOpen
-                                ? 'bg-royal-blue text-white'
-                                : 'text-royal-blue hover:bg-tint'
-                            }`}
-                            title={`Lihat deskripsi ${c.name} (hanya baca)`}
-                            aria-label={`Deskripsi ${c.name}`}
-                          >
-                            <Info size={15} />
-                          </button>
-
-                          {isDescOpen && (
-                            <div
-                              ref={descPopoverRef}
-                              onClick={(e) => e.stopPropagation()}
-                              className={`absolute left-0 z-40 w-[285px] sm:w-[305px] max-w-[calc(100vw-60px)] bg-white border border-line rounded-[12px] p-3.5 shadow-xl animate-fade-in text-left whitespace-normal ${
-                                isNearBottom
-                                  ? 'bottom-full mb-2'
-                                  : 'top-full mt-2'
+                      {/* Mata kuliah + read-only info popover + keterangan Sama dengan */}
+                      <td className="py-3.5 px-3 xl:px-4 text-[13.5px] text-ink font-semibold">
+                        <div>
+                          <div className="relative inline-flex items-center gap-2">
+                            <span>{c.name}</span>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setActiveCourseDesc(isDescOpen ? null : c);
+                              }}
+                              className={`w-5 h-5 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+                                isDescOpen
+                                  ? 'bg-royal-blue text-white'
+                                  : 'text-royal-blue hover:bg-tint'
                               }`}
+                              title={`Lihat deskripsi ${c.name} (hanya baca)`}
+                              aria-label={`Deskripsi ${c.name}`}
                             >
-                              <h4 className="text-[13px] font-bold text-navy leading-snug">
-                                {c.name} ({c.code})
-                              </h4>
-                              <p className="text-[12px] text-slate mt-1.5 leading-relaxed font-normal break-words">
-                                {c.description ||
-                                  'Deskripsi mata kuliah belum tersedia.'}
+                              <Info size={15} />
+                            </button>
+
+                            {isDescOpen && (
+                              <div
+                                ref={descPopoverRef}
+                                onClick={(e) => e.stopPropagation()}
+                                className={`absolute left-0 z-40 w-[285px] sm:w-[305px] max-w-[calc(100vw-60px)] bg-white border border-line rounded-[12px] p-3.5 shadow-xl animate-fade-in text-left whitespace-normal ${
+                                  isNearBottom
+                                    ? 'bottom-full mb-2'
+                                    : 'top-full mt-2'
+                                }`}
+                              >
+                                <h4 className="text-[13px] font-bold text-navy leading-snug">
+                                  {c.name} ({c.code})
+                                </h4>
+                                <p className="text-[12px] text-slate mt-1.5 leading-relaxed font-normal break-words">
+                                  {c.description ||
+                                    'Deskripsi mata kuliah belum tersedia.'}
+                                </p>
+                                <p className="text-[11px] text-slate/70 mt-2 pt-1.5 border-t border-line/60 font-medium">
+                                  Dikelola oleh KPS di data kurikulum (hanya baca).
+                                </p>
+                              </div>
+                            )}
+                          </div>
+
+                          {Array.isArray(c.equivalentProdis) &&
+                            c.equivalentProdis.length > 0 && (
+                              <p className="text-[11.5px] font-medium text-royal-blue mt-0.5">
+                                Sama dengan: {c.equivalentProdis.join(', ')}
                               </p>
-                              <p className="text-[11px] text-slate/70 mt-2 pt-1.5 border-t border-line/60 font-medium">
-                                Dikelola oleh KPS di data kurikulum (hanya baca).
-                              </p>
-                            </div>
-                          )}
+                            )}
                         </div>
                       </td>
 
                       {/* Semester */}
-                      <td className="py-4 px-6 text-[14px] text-slate text-center font-medium">
+                      <td className="py-3.5 px-3 xl:px-4 text-[13.5px] text-slate text-center font-medium whitespace-nowrap">
                         {c.semester}
                       </td>
 
                       {/* SKS */}
-                      <td className="py-4 px-6 text-[14px] text-slate text-center font-medium">
+                      <td className="py-3.5 px-3 xl:px-4 text-[13.5px] text-slate text-center font-medium whitespace-nowrap">
                         {c.sks}
                       </td>
 
-                      {/* NILAI (0-8) Select + Badge Dari semester lalu / Diubah */}
-                      <td className="py-4 px-6">
+                      {/* NILAI (0-8) Select + Badge Dari semester lalu */}
+                      <td className="py-3.5 px-3 xl:px-4">
                         <div className="space-y-1.5 max-w-[280px]">
                           <div className="relative">
                             <select
-                              value={c.score ?? ''}
+                              value={selectValue}
                               disabled={isReadOnly}
                               onChange={(e) =>
-                                handleScoreChange(c.id, e.target.value)
+                                handleScoreChange(c, e.target.value)
                               }
                               className={`w-full h-[38px] border border-line rounded-[8px] pl-3 pr-8 text-[13px] appearance-none transition-colors shadow-2xs focus:outline-none focus:border-royal-blue focus:ring-1 focus:ring-royal-blue ${
                                 isReadOnly
                                   ? 'bg-disabled-bg text-slate cursor-not-allowed'
                                   : isFilled
                                     ? 'bg-white text-ink font-semibold cursor-pointer hover:border-slate/40'
-                                    : 'bg-white text-slate font-normal cursor-pointer hover:border-slate/40'
+                                    : isSkippedRow
+                                      ? 'bg-[#FEF3C7]/35 text-[#B45309] font-semibold cursor-pointer hover:border-slate/40'
+                                      : 'bg-white text-slate font-normal cursor-pointer hover:border-slate/40'
                               }`}
                             >
                               <option value="">Pilih nilai</option>
+                              {isSkippedRow && (
+                                <option value="__skipped__" hidden>
+                                  0 - Tidak tahu
+                                </option>
+                              )}
                               {SCORE_OPTIONS.map((opt) => (
                                 <option key={opt.value} value={opt.value}>
                                   {opt.label}
@@ -870,29 +787,18 @@ const LaboranCompetencyPage = () => {
                             />
                           </div>
 
-                          {/* FR-58 Penanda Nilai Awal Semester Lalu / Diubah */}
-                          {isSameAsPrevious && (
+                          {c.fromPrevious && !isSkippedRow && (
                             <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-tint text-royal-blue text-[11px] font-semibold">
                               Dari semester lalu
                             </span>
-                          )}
-                          {isModifiedFromPrevious && (
-                            <div className="flex items-center gap-2">
-                              <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-[#FEF3C7] text-[#B45309] text-[11px] font-semibold">
-                                Diubah
-                              </span>
-                              <span className="text-[11px] text-slate">
-                                Sebelumnya: {c.previousScore}
-                              </span>
-                            </div>
                           )}
                         </div>
                       </td>
 
                       {/* Status Badge: Terisi | Belum diisi | Dilewati */}
-                      <td className="py-4 px-6 text-center whitespace-nowrap">
+                      <td className="py-3.5 px-3 xl:px-4 text-center whitespace-nowrap">
                         <span
-                          className={`inline-flex px-3.5 py-1 text-[12px] font-semibold rounded-full min-w-[96px] justify-center ${getProdiStatusBadgeClass(
+                          className={`inline-flex px-3.5 py-1 text-[12px] font-semibold rounded-full min-w-[96px] justify-center ${getRowStatusBadgeClass(
                             rowStatus
                           )}`}
                         >
@@ -910,19 +816,17 @@ const LaboranCompetencyPage = () => {
 
       {/* Footer Progres per Prodi & Step Navigation + Draft/Kirim */}
       <div className="bg-white border border-line rounded-[14px] p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 shadow-2xs">
-        {/* Progress Per Prodi */}
         <div>
           <p className="text-[14px] font-bold text-ink">
-            {completedMandatoryCount} dari {mandatoryProdisCount} prodi wajib terisi{' '}
+            {greenCount + yellowCount} dari {prodiList.length} program studi selesai{' '}
             <span className="text-slate font-medium text-[13px]">
-              ({prodiList.length} total prodi
-              {skippedCount > 0 ? `, ${skippedCount} dilewati` : ''})
+              ({greenCount} Hijau • {yellowCount} Kuning • {redCount} Merah • {whiteCount} Putih)
             </span>
           </p>
           <p className="text-[12px] text-slate mt-0.5 font-normal">
             {isReadOnly
               ? 'Batas pengisian telah lewat. Formulir dalam mode hanya baca.'
-              : 'Kirim aktif di langkah terakhir setelah semua prodi yang tidak dilewati terisi.'}
+              : 'Kirim aktif di langkah terakhir setelah tidak ada program studi berwarna Putih atau Merah (semua mata kuliah Terisi atau Dilewati).'}
           </p>
         </div>
 
