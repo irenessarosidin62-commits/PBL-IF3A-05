@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Sparkles, ArrowRight, Download } from 'lucide-react';
+import { Sparkles, ArrowRight } from 'lucide-react';
+import { EksporExcelButton } from '../common/ExcelButton';
 import * as XLSX from 'xlsx';
 import {
   KAJUR_DECISION_UPDATED_EVENT,
@@ -8,23 +9,26 @@ import {
   loadDevelopmentRecommendations
 } from './gapCourseUtils';
 
-const RekomendasiPengembanganCard = ({ onNotify }) => {
+const RekomendasiPengembanganCard = ({ jurusan = 'Teknik Informatika', onNotify }) => {
   const navigate = useNavigate();
   const [recommendations, setRecommendations] = useState(() =>
-    loadDevelopmentRecommendations()
+    jurusan === 'Teknik Informatika' ? loadDevelopmentRecommendations() : []
   );
 
   useEffect(() => {
     const refresh = () => {
-      setRecommendations(loadDevelopmentRecommendations());
+      setRecommendations(
+        jurusan === 'Teknik Informatika' ? loadDevelopmentRecommendations() : []
+      );
     };
+    refresh();
     window.addEventListener('storage', refresh);
     window.addEventListener(KAJUR_DECISION_UPDATED_EVENT, refresh);
     return () => {
       window.removeEventListener('storage', refresh);
       window.removeEventListener(KAJUR_DECISION_UPDATED_EVENT, refresh);
     };
-  }, []);
+  }, [jurusan]);
 
   const handleExportDevExcel = () => {
     try {
@@ -95,14 +99,10 @@ const RekomendasiPengembanganCard = ({ onNotify }) => {
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           {recommendations.length > 0 && (
-            <button
-              type="button"
+            <EksporExcelButton
+              size="sm"
               onClick={handleExportDevExcel}
-              className="inline-flex items-center gap-1.5 h-[38px] px-4 bg-[#FFB020] hover:bg-[#EAA11A] text-[#0A2352] font-bold text-[12.5px] rounded-[8px] transition-colors cursor-pointer"
-            >
-              <Download className="w-3.5 h-3.5" />
-              Ekspor Pengembangan
-            </button>
+            />
           )}
           <button
             type="button"

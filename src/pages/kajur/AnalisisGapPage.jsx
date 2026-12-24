@@ -1,11 +1,18 @@
 import React, { useState } from 'react';
+import { useAuth } from '../../context/AuthContext';
+import { extractJurusanFromUnit } from '../../constants/competencyConstants';
 import KajurNavbar from '../../components/kajur/KajurNavbar';
 import KajurSidebar from '../../components/kajur/KajurSidebar';
 import GapSummaryCards from '../../components/kajur/GapSummaryCards';
 import GapCourseTable from '../../components/kajur/GapCourseTable';
 import Toast from '../../components/common/Toast';
+import PageHeader from '../../components/common/PageHeader';
+import { getUserPageSubtitle } from '../../utils/userDisplay';
 
 const AnalisisGapPage = () => {
+  const { user } = useAuth();
+  const userJurusan =
+    user?.jurusan || extractJurusanFromUnit(user?.unit || user?.prodi) || 'Teknik Informatika';
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [activeMenu, setActiveMenu] = useState('gap');
   const [toast, setToast] = useState({ show: false, message: '', isError: false });
@@ -41,21 +48,20 @@ const AnalisisGapPage = () => {
         />
 
         {/* Main Content Area: Smooth proportional expansion when sidebar collapses */}
-        <main className="flex-1 min-w-0 transition-all duration-300 ease-in-out pl-4 pr-6 sm:pl-6 sm:pr-10 lg:pl-8 lg:pr-12 py-6 sm:py-8 w-full">
-          <div className="w-full">
+        <main className="flex-1 min-w-0 transition-all duration-[380ms] ease-[cubic-bezier(0.22,1,0.36,1)] pl-4 pr-6 sm:pl-6 sm:pr-10 lg:pl-8 lg:pr-12 py-6 sm:py-8 w-full">
+          <div className="w-full animate-page-enter">
             {/* Page Heading */}
-            <div className="mb-6">
-              <h2 className="text-2xl sm:text-[27px] font-bold text-[#0A2352] tracking-tight leading-tight">
-                Analisis Gap Sumber Daya
-              </h2>
-            </div>
+            <PageHeader
+              title="Analisis Gap Sumber Daya"
+              subtitle={getUserPageSubtitle(user, 'Kepala Jurusan')}
+            />
 
             <div className="space-y-6">
               {/* 1. Sumber Data Analisis & Ringkasan Kebutuhan Sumber Daya */}
-              <GapSummaryCards />
+              <GapSummaryCards jurusan={userJurusan} />
 
               {/* 2. Rincian per Mata Kuliah Table */}
-              <GapCourseTable onExportSuccess={showToast} />
+              <GapCourseTable jurusan={userJurusan} onExportSuccess={showToast} />
             </div>
           </div>
         </main>

@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
-import { ChevronDown, Download } from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { useAuth } from '../../context/AuthContext';
 import KajurFilterBar from './KajurFilterBar';
@@ -7,21 +7,12 @@ import SekjurFilterBar from '../sekjur/SekjurFilterBar';
 import RekapTable from './RekapTable';
 import RekapWaliTable from './RekapWaliTable';
 import Toast from '../common/Toast';
+import PageHeader from '../common/PageHeader';
+import { EksporExcelButton } from '../common/ExcelButton';
+import { getUserPageSubtitle } from '../../utils/userDisplay';
 import { COURSES_BY_PRODI, DOSEN_WALI_DATA } from './rekapKompetensiData';
 import { getLaboranProdis } from '../../constants/laboranCompetencyConstants';
-import { extractJurusanFromUnit } from '../../constants/competencyConstants';
-
-const LABORAN_TO_REKAP_PRODI_MAP = {
-  'D3 Teknik Informatika': 'Teknik Informatika',
-  'D4 Teknologi Rekayasa Perangkat Lunak': 'Teknik Rekayasa Perangkat Lunak',
-  'D4 Animasi': 'Animasi',
-  'D4 Rekayasa Keamanan Siber': 'Rekayasa Keamanan Siber',
-  'D4 Teknologi Rekayasa Multimedia': 'Teknologi Rekayasa Multimedia',
-  'D3 Teknologi Geomatika': 'Teknik Geomatika'
-};
-
-const resolveRekapProdiKey = (prodi) =>
-  LABORAN_TO_REKAP_PRODI_MAP[prodi] || prodi;
+import { extractJurusanFromUnit, getProdiByJurusan } from '../../constants/competencyConstants';
 
 const LaboranStyleProdiDropdown = ({ options, value, onChange }) => {
   const [isOpen, setIsOpen] = useState(false);
@@ -125,12 +116,6 @@ const RekapKompetensiContent = ({ role = 'Kajur', readOnly = false }) => {
   const isSekjur = role === 'Sekjur';
   const isReadOnly = readOnly || isSekjur;
 
-  // User details matching existing Kajur specification
-  const userName = user?.name || 'Ahmad Hamim Thohari';
-  const userNik = user?.nik || user?.nip || '115143';
-  const userRole = user?.role === 'Kajur' || !user ? 'Ketua Jurusan' : user.role;
-  const userProdi = user?.prodi || 'Teknik Informatika';
-
   const userJurusan = user?.jurusan || extractJurusanFromUnit(user?.unit);
   const laboranProdiOptions = useMemo(
     () => getLaboranProdis(userJurusan),
@@ -141,14 +126,12 @@ const RekapKompetensiContent = ({ role = 'Kajur', readOnly = false }) => {
   const [selectedTahun, setSelectedTahun] = useState('2026/2027');
   const [selectedSemester, setSelectedSemester] = useState('Ganjil');
   const [selectedProdi, setSelectedProdi] = useState(() =>
-    isSekjur
-      ? getLaboranProdis(user?.jurusan || extractJurusanFromUnit(user?.unit))[0] ||
-        'D3 Teknik Informatika'
-      : 'Teknik Informatika'
+    (isSekjur
+      ? getLaboranProdis(user?.jurusan || extractJurusanFromUnit(user?.unit))[0]
+      : getProdiByJurusan(user?.jurusan || extractJurusanFromUnit(user?.unit))[0]) ||
+    'D3 Teknik Informatika'
   );
-  const rekapProdiKey = isSekjur
-    ? resolveRekapProdiKey(selectedProdi)
-    : selectedProdi;
+  const rekapProdiKey = selectedProdi;
 
   // Content Tabs & Controls State (Kajur default: Dosen Wali sesuai desain Kajur; Sekjur default: Dosen Pengajar)
   const [activeTab, setActiveTab] = useState(isSekjur ? 'pengajar' : 'wali');
@@ -198,6 +181,9 @@ const RekapKompetensiContent = ({ role = 'Kajur', readOnly = false }) => {
 
   // Data calculation untuk Dosen Pengajar
   const displayedCourses = useMemo(() => {
+    if (userJurusan !== 'Teknik Informatika') {
+      return [];
+    }
     if (selectedSemester === 'Genap') {
       return [];
     }
@@ -246,6 +232,7 @@ const RekapKompetensiContent = ({ role = 'Kajur', readOnly = false }) => {
         no: index + 1
       }));
   }, [
+    userJurusan,
     isSekjur,
     selectedTahun,
     rekapProdiKey,
@@ -479,45 +466,33 @@ const RekapKompetensiContent = ({ role = 'Kajur', readOnly = false }) => {
       <div className="w-full">
         {/* Header Row */}
         {isSekjur ? (
-          <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 mb-6">
-            <div>
-              <h2 className="text-2xl sm:text-[26px] font-bold text-[#0A2352] tracking-tight leading-tight">
-                {pageTitle}
-              </h2>
-              <p className="text-[13.5px] font-medium text-[#51607A] mt-1">
-                Rekapitulasi kompetensi dosen pengajar dan dosen wali per program studi serta periode (mode baca saja).
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
-              <SekjurFilterBar
-                selectedTahun={selectedTahun}
-                onTahunChange={setSelectedTahun}
-                selectedSemester={selectedSemester}
-                onSemesterChange={handleSemesterChange}
-                selectedProdi={selectedProdi}
-                onProdiChange={handleProdiChange}
-                hideProdi
-              />
-              <LaboranStyleProdiDropdown
-                options={laboranProdiOptions}
-                value={selectedProdi}
-                onChange={handleProdiChange}
-              />
-            </div>
-          </div>
+          <PageHeader
+            title={pageTitle}
+            subtitle={getUserPageSubtitle(user, 'Sekretaris Jurusan')}
+            actions={
+              <>
+                <SekjurFilterBar
+                  selectedTahun={selectedTahun}
+                  onTahunChange={setSelectedTahun}
+                  selectedSemester={selectedSemester}
+                  onSemesterChange={handleSemesterChange}
+                  selectedProdi={selectedProdi}
+                  onProdiChange={handleProdiChange}
+                  hideProdi
+                />
+                <LaboranStyleProdiDropdown
+                  options={laboranProdiOptions}
+                  value={selectedProdi}
+                  onChange={handleProdiChange}
+                />
+              </>
+            }
+          />
         ) : (
-          <>
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5 mb-6">
-              <div>
-                <h2 className="text-2xl sm:text-[27px] font-bold text-[#0A2352] tracking-tight leading-tight">
-                  Selamat datang, {userName}
-                </h2>
-                <p className="text-xs sm:text-[14px] font-medium text-[#51607A] mt-1">
-                  {userRole} {userProdi} • NIK {userNik}
-                </p>
-              </div>
-
+          <PageHeader
+            title={pageTitle}
+            subtitle={getUserPageSubtitle(user, 'Kepala Jurusan')}
+            actions={
               <KajurFilterBar
                 selectedTahun={selectedTahun}
                 onTahunChange={setSelectedTahun}
@@ -525,15 +500,10 @@ const RekapKompetensiContent = ({ role = 'Kajur', readOnly = false }) => {
                 onSemesterChange={handleSemesterChange}
                 selectedProdi={selectedProdi}
                 onProdiChange={handleProdiChange}
+                jurusan={userJurusan}
               />
-            </div>
-
-            <div className="mt-7 mb-4">
-              <h3 className="text-2xl sm:text-[25px] font-bold text-[#0A2352] tracking-tight">
-                {pageTitle}
-              </h3>
-            </div>
-          </>
+            }
+          />
         )}
 
         {/* Tabs: Dosen Pengajar / Dosen Wali */}
@@ -622,14 +592,10 @@ const RekapKompetensiContent = ({ role = 'Kajur', readOnly = false }) => {
             </label>
           )}
 
-          <button
-            type="button"
+          <EksporExcelButton
+            className="w-full md:w-auto"
             onClick={handleExportExcel}
-            className="w-full md:w-auto h-[42px] px-5 bg-[#FFB020] hover:bg-[#F59E0B] text-[#4A3000] font-bold text-[14px] rounded-[9px] transition-colors flex items-center justify-center gap-2 shadow-xs cursor-pointer whitespace-nowrap"
-          >
-            <Download size={16} strokeWidth={2.4} />
-            {isSekjur ? 'Ekspor Excel' : 'Export Excel'}
-          </button>
+          />
         </div>
 
         {/* Table: RekapTable (Dosen Pengajar) ATAU RekapWaliTable (Dosen Wali) */}

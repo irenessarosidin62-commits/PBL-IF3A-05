@@ -1,20 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { X, ChevronDown } from 'lucide-react';
+import { TI_ALL_LECTURERS } from '../../constants/tiUsersCatalog';
 
-const DOSEN_CANDIDATES = [
-  'Yeni Rokhayati',
-  'Sri Rahayu',
-  'Nadya Setya',
-  'Nizan',
-  'Nur Zahrati',
-  'Dwi Amalia',
-  'Swono Sibagariang',
-  'Hamim Tohari',
-  'Qeysha Nadine',
-  'Andri Albertha Pratama',
-  'Festy Winda Sari',
-  'Irenessa Rosidin'
-];
+const DOSEN_CANDIDATES = TI_ALL_LECTURERS.map((u) => u.name);
 
 const EditPenugasanDialog = ({
   isOpen,

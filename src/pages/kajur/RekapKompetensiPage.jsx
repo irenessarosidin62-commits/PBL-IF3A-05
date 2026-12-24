@@ -25,8 +25,10 @@ const RekapKompetensiPage = () => {
         />
 
         {/* Main Content Area: Smooth proportional expansion when sidebar collapses */}
-        <main className="flex-1 min-w-0 transition-all duration-300 ease-in-out pl-4 pr-6 sm:pl-6 sm:pr-10 lg:pl-8 lg:pr-12 py-6 sm:py-8 w-full">
-          <RekapKompetensiContent role="Kajur" />
+        <main className="flex-1 min-w-0 transition-all duration-[380ms] ease-[cubic-bezier(0.22,1,0.36,1)] pl-4 pr-6 sm:pl-6 sm:pr-10 lg:pl-8 lg:pr-12 py-6 sm:py-8 w-full">
+          <div className="animate-page-enter">
+            <RekapKompetensiContent role="Kajur" />
+          </div>
         </main>
       </div>
     </div>

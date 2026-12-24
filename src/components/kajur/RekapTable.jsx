@@ -31,81 +31,81 @@ const RekapTable = ({
       {/* Table Card Container */}
       <div className="bg-white rounded-[16px] border border-[#D8E0EE] shadow-[0_2px_12px_rgba(10,35,82,0.03)] overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full border-collapse text-center text-[13px] sm:text-[14px]">
+          <table className="w-full border-collapse text-center text-[12px] xl:text-[13px] min-w-[820px] lg:min-w-0">
             {/* Table Headers */}
             <thead>
               {/* Row 1: Group Headers */}
               <tr className="bg-[#F8FAFC] text-[#0F1B33] border-b border-[#E2E8F0]">
                 <th
                   rowSpan={2}
-                  className="py-3 px-3 sm:px-4 font-bold text-center border-r border-[#E2E8F0] w-[50px]"
+                  className="py-2.5 px-2 font-bold text-center border-r border-[#E2E8F0] w-10"
                 >
                   No
                 </th>
                 <th
                   rowSpan={2}
-                  className="py-3 px-4 sm:px-6 font-bold text-left border-r border-[#E2E8F0] min-w-[200px]"
+                  className="py-2.5 px-3 xl:px-4 font-bold text-left border-r border-[#E2E8F0]"
                 >
                   Mata Kuliah
                 </th>
                 <th
                   colSpan={4}
-                  className="py-2.5 px-3 font-bold text-center border-r border-[#E2E8F0]"
+                  className="py-2 px-2 font-bold text-center border-r border-[#E2E8F0]"
                 >
                   Rekapitulasi Kompetensi Dosen
                 </th>
                 <th
                   colSpan={2}
-                  className="py-2.5 px-3 font-bold text-center border-r border-[#E2E8F0]"
+                  className="py-2 px-2 font-bold text-center border-r border-[#E2E8F0]"
                 >
                   Nilai Minimal
                 </th>
                 <th
                   colSpan={5}
-                  className="py-2.5 px-3 font-bold text-center"
+                  className="py-2 px-2 font-bold text-center"
                 >
                   Koordinator dan Pengajar
                 </th>
               </tr>
 
               {/* Row 2: Sub Headers */}
-              <tr className="bg-[#F8FAFC] text-[#0F1B33] border-b border-[#E2E8F0] text-[12px] sm:text-[13px]">
+              <tr className="bg-[#F8FAFC] text-[#0F1B33] border-b border-[#E2E8F0] text-[11px] xl:text-[12px]">
                 {/* Under Rekapitulasi */}
-                <th className="py-2 px-2.5 font-bold border-r border-[#E2E8F0] w-[58px]">
+                <th className="py-2 px-1.5 font-bold border-r border-[#E2E8F0]">
                   Dwi A.
                 </th>
-                <th className="py-2 px-2.5 font-bold border-r border-[#E2E8F0] w-[62px]">
+                <th className="py-2 px-1.5 font-bold border-r border-[#E2E8F0]">
                   Swono S.
                 </th>
-                <th className="py-2 px-2.5 font-bold border-r border-[#E2E8F0] w-[62px]">
+                <th className="py-2 px-1.5 font-bold border-r border-[#E2E8F0]">
                   Nadya S.
                 </th>
-                <th className="py-2 px-2.5 font-bold border-r border-[#E2E8F0] w-[58px]">
+                <th className="py-2 px-1.5 font-bold border-r border-[#E2E8F0]">
                   Sri R.
                 </th>
 
                 {/* Under Nilai Minimal */}
-                <th className="py-2 px-3 font-bold border-r border-[#E2E8F0] min-w-[85px]">
+                <th className="py-2 px-1.5 font-bold border-r border-[#E2E8F0]">
                   Koordinator
                 </th>
-                <th className="py-2 px-3 font-bold border-r border-[#E2E8F0] min-w-[75px]">
+                <th className="py-2 px-1.5 font-bold border-r border-[#E2E8F0]">
                   Pengajar
                 </th>
 
                 {/* Under Koordinator dan Pengajar */}
-                <th className="py-2 px-3 font-bold border-r border-[#E2E8F0] min-w-[95px]">
+                <th className="py-2 px-1.5 font-bold border-r border-[#E2E8F0]">
                   Koordinator
                 </th>
-                <th className="py-2 px-3 font-bold border-r border-[#E2E8F0] min-w-[85px]">
+                <th className="py-2 px-1.5 font-bold border-r border-[#E2E8F0]">
                   Pengajar 1
                 </th>
-                <th className="py-2 px-3 font-bold border-r border-[#E2E8F0] min-w-[85px]">
+                <th className="py-2 px-1.5 font-bold border-r border-[#E2E8F0]">
                   Pengajar 2
                 </th>
-                <th className="py-2 px-3 font-bold border-r border-[#E2E8F0] min-w-[85px]">
+                <th className="py-2 px-1.5 font-bold border-r border-[#E2E8F0]">
                   Pengajar 3
                 </th>
-                <th className="py-2 px-3 font-bold min-w-[85px]">
+                <th className="py-2 px-1.5 font-bold">
                   Pengajar 4
                 </th>
               </tr>
@@ -129,69 +129,69 @@ const RekapTable = ({
                     className="hover:bg-[#F8FAFC]/80 transition-colors"
                   >
                     {/* No */}
-                    <td className="py-4 px-3 text-center font-bold text-[#0F1B33] border-r border-[#E2E8F0]">
+                    <td className="py-3.5 px-2 text-center font-bold text-[#0F1B33] border-r border-[#E2E8F0]">
                       {item.no || index + 1}
                     </td>
 
                     {/* Mata Kuliah + Info Singkat sesuai KPS (Kode, Semester, SKS) */}
-                    <td className="py-4 px-4 sm:px-6 text-left border-r border-[#E2E8F0]">
-                      <div className="flex items-center gap-1.5 font-bold text-[#0A2352] text-[14px] leading-snug">
+                    <td className="py-3.5 px-3 xl:px-4 text-left border-r border-[#E2E8F0]">
+                      <div className="flex items-center gap-1.5 font-bold text-[#0A2352] text-[13px] xl:text-[13.5px] leading-snug">
                         <span>{item.name}</span>
                         <button
                           type="button"
                           onClick={() => setDetailCourse(item)}
-                          className="text-[#2563EB] hover:text-[#1D4ED8] p-0.5 rounded-full hover:bg-blue-50 transition cursor-pointer"
+                          className="text-[#2563EB] hover:text-[#1D4ED8] p-0.5 rounded-full hover:bg-blue-50 transition cursor-pointer shrink-0"
                           title="Detail Mata Kuliah"
                           aria-label={`Detail ${item.name}`}
                         >
-                          <Info size={15} strokeWidth={2.2} />
+                          <Info size={14} strokeWidth={2.2} />
                         </button>
                       </div>
-                      <div className="text-[12px] text-[#51607A] font-medium mt-0.5 flex items-center gap-1.5 flex-wrap">
+                      <div className="text-[11.5px] text-[#51607A] font-medium mt-0.5 flex items-center gap-1 flex-wrap">
                         <span className="font-semibold text-[#0A2352]">{item.code}</span>
                         <span className="text-gray-300">•</span>
-                        <span>Semester {item.semester}</span>
+                        <span>Sem {item.semester}</span>
                         <span className="text-gray-300">•</span>
                         <span>{item.sks || 3} SKS</span>
                       </div>
                     </td>
 
                     {/* Rekapitulasi Kompetensi Dosen */}
-                    <td className="py-4 px-2.5 text-center border-r border-[#E2E8F0]">
+                    <td className="py-3.5 px-1.5 text-center border-r border-[#E2E8F0]">
                       {getScoreBadge(item.rekap?.dwi)}
                     </td>
-                    <td className="py-4 px-2.5 text-center border-r border-[#E2E8F0]">
+                    <td className="py-3.5 px-1.5 text-center border-r border-[#E2E8F0]">
                       {getScoreBadge(item.rekap?.swono)}
                     </td>
-                    <td className="py-4 px-2.5 text-center border-r border-[#E2E8F0]">
+                    <td className="py-3.5 px-1.5 text-center border-r border-[#E2E8F0]">
                       {getScoreBadge(item.rekap?.nadya)}
                     </td>
-                    <td className="py-4 px-2.5 text-center border-r border-[#E2E8F0]">
+                    <td className="py-3.5 px-1.5 text-center border-r border-[#E2E8F0]">
                       {getScoreBadge(item.rekap?.sri)}
                     </td>
 
                     {/* Nilai Minimal */}
-                    <td className="py-4 px-3 text-center font-semibold text-[#0F1B33] border-r border-[#E2E8F0]">
+                    <td className="py-3.5 px-1.5 text-center font-semibold text-[#0F1B33] border-r border-[#E2E8F0]">
                       {item.nilaiMinimal?.koordinator ?? 6}
                     </td>
-                    <td className="py-4 px-3 text-center font-semibold text-[#0F1B33] border-r border-[#E2E8F0]">
+                    <td className="py-3.5 px-1.5 text-center font-semibold text-[#0F1B33] border-r border-[#E2E8F0]">
                       {item.nilaiMinimal?.pengajar ?? 4}
                     </td>
 
                     {/* Koordinator dan Pengajar */}
-                    <td className="py-4 px-3 text-center font-medium text-[#0F1B33] border-r border-[#E2E8F0]">
+                    <td className="py-3.5 px-1.5 text-center font-medium text-[#0F1B33] border-r border-[#E2E8F0] leading-snug">
                       {item.penugasan?.koordinator || '-'}
                     </td>
-                    <td className="py-4 px-3 text-center font-medium text-[#0F1B33] border-r border-[#E2E8F0]">
+                    <td className="py-3.5 px-1.5 text-center font-medium text-[#0F1B33] border-r border-[#E2E8F0] leading-snug">
                       {item.penugasan?.pengajar1 || '-'}
                     </td>
-                    <td className="py-4 px-3 text-center font-medium text-[#0F1B33] border-r border-[#E2E8F0]">
+                    <td className="py-3.5 px-1.5 text-center font-medium text-[#0F1B33] border-r border-[#E2E8F0] leading-snug">
                       {item.penugasan?.pengajar2 || '-'}
                     </td>
-                    <td className="py-4 px-3 text-center font-medium text-[#0F1B33] border-r border-[#E2E8F0]">
+                    <td className="py-3.5 px-1.5 text-center font-medium text-[#0F1B33] border-r border-[#E2E8F0] leading-snug">
                       {item.penugasan?.pengajar3 || '-'}
                     </td>
-                    <td className="py-4 px-3 text-center font-medium text-[#0F1B33]">
+                    <td className="py-3.5 px-1.5 text-center font-medium text-[#0F1B33] leading-snug">
                       {item.penugasan?.pengajar4 || '-'}
                     </td>
                   </tr>

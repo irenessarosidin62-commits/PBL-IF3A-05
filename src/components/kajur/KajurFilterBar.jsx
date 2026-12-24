@@ -1,16 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { ChevronDown, ChevronUp } from 'lucide-react';
+import { getProdiByJurusan } from '../../constants/competencyConstants';
 
 const TAHUN_AJARAN_OPTIONS = ['2026/2027', '2025/2026', '2024/2025'];
 const SEMESTER_OPTIONS = ['Ganjil', 'Genap'];
-const PRODI_OPTIONS = [
-  'Teknik Informatika',
-  'Teknik Rekayasa Perangkat Lunak',
-  'Animasi',
-  'Rekayasa Keamanan Siber',
-  'Teknologi Rekayasa Multimedia',
-  'Teknik Geomatika'
-];
 
 const KajurFilterBar = ({
   selectedTahun,
@@ -18,8 +11,10 @@ const KajurFilterBar = ({
   selectedSemester,
   onSemesterChange,
   selectedProdi,
-  onProdiChange
+  onProdiChange,
+  jurusan = 'Teknik Informatika'
 }) => {
+  const prodiOptions = getProdiByJurusan(jurusan);
   const [openDropdown, setOpenDropdown] = useState(null); // 'tahun' | 'semester' | 'prodi' | null
   const filterRef = useRef(null);
 
@@ -213,7 +208,7 @@ const KajurFilterBar = ({
             className="absolute right-0 mt-1.5 min-w-[260px] bg-white border border-[#D8E0EE] rounded-[12px] p-1.5 shadow-xl z-50 animate-in fade-in"
             role="listbox"
           >
-            {PRODI_OPTIONS.map((prd) => {
+            {prodiOptions.map((prd) => {
               const isSelected = selectedProdi === prd;
               return (
                 <button

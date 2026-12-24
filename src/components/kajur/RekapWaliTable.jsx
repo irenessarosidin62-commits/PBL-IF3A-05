@@ -54,47 +54,47 @@ const RekapWaliTable = ({
       {/* Table Card Container */}
       <div className="bg-white rounded-[16px] border border-[#D8E0EE] shadow-[0_2px_12px_rgba(10,35,82,0.03)] overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full border-collapse text-center text-[13px] sm:text-[14px]">
+          <table className="w-full border-collapse text-center text-[12px] xl:text-[13px] min-w-[780px] lg:min-w-0">
             {/* Table Header */}
             <thead>
               <tr className="bg-[#F8FAFC] text-[#0F1B33] border-b border-[#E2E8F0]">
-                <th className="py-3.5 px-3 sm:px-4 font-bold text-center border-r border-[#E2E8F0] w-[50px]">
+                <th className="py-3 px-2 font-bold text-center border-r border-[#E2E8F0] w-10">
                   No
                 </th>
-                <th className="py-3.5 px-4 sm:px-6 font-bold text-left border-r border-[#E2E8F0] min-w-[210px]">
+                <th className="py-3 px-3 xl:px-4 font-bold text-left border-r border-[#E2E8F0]">
                   Dosen
                 </th>
-                <th className="py-3.5 px-2.5 sm:px-3 font-bold text-center border-r border-[#E2E8F0] min-w-[85px]">
+                <th className="py-3 px-1.5 xl:px-2 font-bold text-center border-r border-[#E2E8F0]">
                   <div>A.</div>
-                  <div className="text-[12px] font-semibold text-[#51607A]">Perwalian</div>
+                  <div className="text-[11px] font-semibold text-[#51607A]">Perwalian</div>
                 </th>
-                <th className="py-3.5 px-2.5 sm:px-3 font-bold text-center border-r border-[#E2E8F0] min-w-[95px]">
+                <th className="py-3 px-1.5 xl:px-2 font-bold text-center border-r border-[#E2E8F0]">
                   <div>B.</div>
-                  <div className="text-[12px] font-semibold text-[#51607A]">Biaya Kuliah</div>
+                  <div className="text-[11px] font-semibold text-[#51607A]">Biaya Kuliah</div>
                 </th>
-                <th className="py-3.5 px-2.5 sm:px-3 font-bold text-center border-r border-[#E2E8F0] min-w-[85px]">
+                <th className="py-3 px-1.5 xl:px-2 font-bold text-center border-r border-[#E2E8F0]">
                   <div>C.</div>
-                  <div className="text-[12px] font-semibold text-[#51607A]">Kurikulum</div>
+                  <div className="text-[11px] font-semibold text-[#51607A]">Kurikulum</div>
                 </th>
-                <th className="py-3.5 px-2.5 sm:px-3 font-bold text-center border-r border-[#E2E8F0] min-w-[85px]">
+                <th className="py-3 px-1.5 xl:px-2 font-bold text-center border-r border-[#E2E8F0]">
                   <div>D.</div>
-                  <div className="text-[12px] font-semibold text-[#51607A]">Peraturan</div>
+                  <div className="text-[11px] font-semibold text-[#51607A]">Peraturan</div>
                 </th>
-                <th className="py-3.5 px-2.5 sm:px-3 font-bold text-center border-r border-[#E2E8F0] min-w-[95px]">
+                <th className="py-3 px-1.5 xl:px-2 font-bold text-center border-r border-[#E2E8F0]">
                   <div>E.</div>
-                  <div className="text-[12px] font-semibold text-[#51607A]">Komunikasi</div>
+                  <div className="text-[11px] font-semibold text-[#51607A]">Komunikasi</div>
                 </th>
-                <th className="py-3.5 px-2.5 sm:px-3 font-bold text-center border-r border-[#E2E8F0] min-w-[85px]">
+                <th className="py-3 px-1.5 xl:px-2 font-bold text-center border-r border-[#E2E8F0]">
                   <div>F.</div>
-                  <div className="text-[12px] font-semibold text-[#51607A]">Motivasi</div>
+                  <div className="text-[11px] font-semibold text-[#51607A]">Motivasi</div>
                 </th>
-                <th className="py-3.5 px-3 font-bold text-center border-r border-[#E2E8F0] min-w-[85px]">
+                <th className="py-3 px-2 font-bold text-center border-r border-[#E2E8F0]">
                   Rata-rata
                 </th>
-                <th className="py-3.5 px-3 font-bold text-center border-r border-[#E2E8F0] min-w-[120px]">
+                <th className="py-3 px-2 font-bold text-center border-r border-[#E2E8F0]">
                   Hasil Evaluasi
                 </th>
-                <th className="py-3.5 px-4 font-bold text-left min-w-[240px]">
+                <th className="py-3 px-3 xl:px-4 font-bold text-left">
                   Rencana tindak lanjut
                 </th>
               </tr>
@@ -122,64 +122,64 @@ const RekapWaliTable = ({
                       className="hover:bg-[#F8FAFC]/80 transition-colors"
                     >
                       {/* No */}
-                      <td className="py-4 px-3 text-center font-bold text-[#0F1B33] border-r border-[#E2E8F0]">
+                      <td className="py-3.5 px-2 text-center font-bold text-[#0F1B33] border-r border-[#E2E8F0]">
                         {item.no || index + 1}
                       </td>
 
                       {/* Dosen: Nama + NIP */}
-                      <td className="py-4 px-4 sm:px-6 text-left border-r border-[#E2E8F0]">
-                        <div className="font-bold text-[#0A2352] text-[14px] leading-snug">
+                      <td className="py-3.5 px-3 xl:px-4 text-left border-r border-[#E2E8F0]">
+                        <div className="font-bold text-[#0A2352] text-[13px] xl:text-[13.5px] leading-snug">
                           {item.name}
                         </div>
-                        <div className="text-[12px] text-[#51607A] font-medium mt-0.5">
+                        <div className="text-[11.5px] text-[#51607A] font-medium mt-0.5">
                           {item.nip}
                         </div>
                       </td>
 
                       {/* A. Perwalian */}
-                      <td className="py-4 px-2.5 text-center border-r border-[#E2E8F0]">
+                      <td className="py-3.5 px-1.5 text-center border-r border-[#E2E8F0]">
                         {getScoreBadgeWali(item.scores?.perwalian)}
                       </td>
 
                       {/* B. Biaya Kuliah */}
-                      <td className="py-4 px-2.5 text-center border-r border-[#E2E8F0]">
+                      <td className="py-3.5 px-1.5 text-center border-r border-[#E2E8F0]">
                         {getScoreBadgeWali(item.scores?.biayaKuliah)}
                       </td>
 
                       {/* C. Kurikulum */}
-                      <td className="py-4 px-2.5 text-center border-r border-[#E2E8F0]">
+                      <td className="py-3.5 px-1.5 text-center border-r border-[#E2E8F0]">
                         {getScoreBadgeWali(item.scores?.kurikulum)}
                       </td>
 
                       {/* D. Peraturan */}
-                      <td className="py-4 px-2.5 text-center border-r border-[#E2E8F0]">
+                      <td className="py-3.5 px-1.5 text-center border-r border-[#E2E8F0]">
                         {getScoreBadgeWali(item.scores?.peraturan)}
                       </td>
 
                       {/* E. Komunikasi */}
-                      <td className="py-4 px-2.5 text-center border-r border-[#E2E8F0]">
+                      <td className="py-3.5 px-1.5 text-center border-r border-[#E2E8F0]">
                         {getScoreBadgeWali(item.scores?.komunikasi)}
                       </td>
 
                       {/* F. Motivasi */}
-                      <td className="py-4 px-2.5 text-center border-r border-[#E2E8F0]">
+                      <td className="py-3.5 px-1.5 text-center border-r border-[#E2E8F0]">
                         {getScoreBadgeWali(item.scores?.motivasi)}
                       </td>
 
                       {/* Rata-rata */}
-                      <td className="py-4 px-3 text-center font-bold text-[#0F1B33] border-r border-[#E2E8F0]">
+                      <td className="py-3.5 px-2 text-center font-bold text-[#0F1B33] border-r border-[#E2E8F0]">
                         {typeof item.average === 'number'
                           ? item.average.toFixed(1)
                           : item.average}
                       </td>
 
                       {/* Hasil Evaluasi */}
-                      <td className="py-4 px-3 text-center font-semibold text-[13px] text-[#0F1B33] border-r border-[#E2E8F0]">
+                      <td className="py-3.5 px-2 text-center font-semibold text-[12px] xl:text-[13px] text-[#0F1B33] border-r border-[#E2E8F0]">
                         {item.evaluasi}
                       </td>
 
                       {/* Rencana Tindak Lanjut (Hanya dapat diedit oleh Kajur; mode baca saja untuk Sekjur) */}
-                      <td className="py-3.5 px-4 text-left">
+                      <td className="py-3 px-3 xl:px-4 text-left">
                         {readOnly ? (
                           <span
                             className={`text-[13px] font-medium ${

@@ -3,6 +3,7 @@ import { ChevronDown, Info, Pencil, Check } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import EditPenugasanDialog from './EditPenugasanDialog';
 import CourseDetailDialog from './CourseDetailDialog';
+import { EksporExcelButton } from '../common/ExcelButton';
 
 const RekomendasiTable = ({
   courses = [],
@@ -264,14 +265,11 @@ const RekomendasiTable = ({
             )}
           </div>
 
-          {/* 3. Tombol "Export Excel" berwarna kuning */}
-          <button
-            type="button"
+          {/* 3. Tombol "Ekspor Excel" berwarna kuning */}
+          <EksporExcelButton
+            className="w-full sm:w-auto"
             onClick={handleExportExcel}
-            className="w-full sm:w-auto h-[42px] px-6 bg-[#FFB020] hover:bg-[#EAA11A] text-[#0A2352] font-bold text-[13.5px] rounded-[9px] transition-colors shadow-xs shrink-0 cursor-pointer text-center"
-          >
-            Export Excel
-          </button>
+          />
         </div>
 
         {/* Tabel Rekomendasi Penugasan */}

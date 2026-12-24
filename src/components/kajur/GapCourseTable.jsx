@@ -2,10 +2,10 @@ import React, { useState, useMemo, useEffect } from 'react';
 import {
   Info,
   Search,
-  Download,
   ClipboardCheck,
   AlertTriangle
 } from 'lucide-react';
+import { EksporExcelButton } from '../common/ExcelButton';
 import CourseDetailDialog from './CourseDetailDialog';
 import TinjauKeputusanDialog from './TinjauKeputusanDialog';
 import {
@@ -40,7 +40,7 @@ const DECISION_BADGE_STYLES = {
     'bg-[#FEF3C7] text-[#92400E] border border-[#FCD34D]'
 };
 
-const GapCourseTable = ({ onExportSuccess }) => {
+const GapCourseTable = ({ jurusan = 'Teknik Informatika', onExportSuccess }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [viewMode, setViewMode] = useState(VIEW_MODES.COURSE);
   const [detailCourse, setDetailCourse] = useState(null);
@@ -66,10 +66,10 @@ const GapCourseTable = ({ onExportSuccess }) => {
     };
   }, []);
 
-  const allCourses = useMemo(
-    () => mergeGapCoursesWithAssignmentsAndDecisions(decisionsMap, sekjurMap),
-    [decisionsMap, sekjurMap]
-  );
+  const allCourses = useMemo(() => {
+    if (jurusan !== 'Teknik Informatika') return [];
+    return mergeGapCoursesWithAssignmentsAndDecisions(decisionsMap, sekjurMap);
+  }, [jurusan, decisionsMap, sekjurMap]);
 
   const lecturerRecap = useMemo(
     () => buildLecturerRecapFromGapCourses(allCourses),
@@ -257,14 +257,10 @@ const GapCourseTable = ({ onExportSuccess }) => {
             Per dosen
           </button>
 
-          <button
-            type="button"
+          <EksporExcelButton
+            className="h-[40px]"
             onClick={handleExport}
-            className="inline-flex items-center justify-center gap-2 h-[40px] px-4 bg-[#FFB020] hover:bg-[#E89B10] text-[#0F1B33] font-semibold text-[13px] rounded-[8px] shadow-xs transition-colors whitespace-nowrap cursor-pointer"
-          >
-            <Download className="w-4 h-4" />
-            Ekspor Excel
-          </button>
+          />
         </div>
       </div>
 
