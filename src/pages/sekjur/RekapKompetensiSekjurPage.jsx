@@ -133,15 +133,26 @@ const RekapKompetensiSekjurPage = () => {
     };
   }, [userJurusan, prodi, academicYear, semester, curriculum]);
 
-  // Ekspor Excel sama dengan halaman Rekap Kompetensi TU
+  // Hanya tampilkan dosen yang sudah mengisi kompetensi (pada kedua tab)
+  const filledTeacherRecap = useMemo(
+    () => teacherRecap.filter((row) => row.status === RECAP_STATUS.FILLED),
+    [teacherRecap]
+  );
+
+  const filledAdvisorRecap = useMemo(
+    () => advisorRecap.filter((row) => row.status === RECAP_STATUS.FILLED),
+    [advisorRecap]
+  );
+
+  // Ekspor Excel mengikuti data dosen yang sudah mengisi (tanpa kolom Status)
   const handleExport = () => {
     try {
       const activeRows =
-        activeTab === 'Dosen pengajar' ? teacherRecap : advisorRecap;
+        activeTab === 'Dosen pengajar' ? filledTeacherRecap : filledAdvisorRecap;
 
       if (!activeRows || activeRows.length === 0) {
         showToast(
-          'Tidak ada data rekap kompetensi yang dapat diekspor untuk filter aktif.',
+          'Tidak ada data dosen yang sudah mengisi rekap kompetensi untuk filter aktif.',
           'error'
         );
         return;
@@ -154,8 +165,9 @@ const RekapKompetensiSekjurPage = () => {
         semester,
         curriculum,
         courses: teacherCourses,
-        teacherRecap,
-        advisorRecap
+        teacherRecap: filledTeacherRecap,
+        advisorRecap: filledAdvisorRecap,
+        includeStatus: false
       });
 
       showToast(`Rekap kompetensi (${activeTab}) berhasil diekspor ke Excel.`);
@@ -331,30 +343,23 @@ const RekapKompetensiSekjurPage = () => {
                           >
                             Rata-rata
                           </th>
-                          <th
-                            scope="col"
-                            className="py-3.5 px-3 xl:px-4 text-[12px] xl:text-[12.5px] font-bold text-center whitespace-nowrap"
-                          >
-                            Status
-                          </th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-line/70">
-                        {teacherRecap.length === 0 ? (
+                        {filledTeacherRecap.length === 0 ? (
                           <tr>
                             <td
-                              colSpan={teacherCourses.length + 4}
+                              colSpan={teacherCourses.length + 3}
                               className="py-12 px-6 text-center text-[14px] text-slate"
                             >
                               {fetchError
                                 ? fetchError
-                                : 'Belum ada data rekap dosen pengajar untuk periode dan kurikulum ini.'}
+                                : 'Belum ada dosen pengajar yang mengisi kompetensi untuk periode dan kurikulum ini.'}
                             </td>
                           </tr>
                         ) : (
-                          teacherRecap.map((row, index) => {
+                          filledTeacherRecap.map((row, index) => {
                             const avg = calculateAverage(row.scores);
-                            const isFilled = row.status === RECAP_STATUS.FILLED;
 
                             return (
                               <tr
@@ -395,18 +400,6 @@ const RekapKompetensiSekjurPage = () => {
                                 <td className="py-3.5 px-2.5 xl:px-3 text-center text-[13.5px] font-bold text-ink whitespace-nowrap">
                                   {avg !== '-' ? avg : '–'}
                                 </td>
-
-                                <td className="py-3.5 px-3 xl:px-4 text-center whitespace-nowrap">
-                                  {isFilled ? (
-                                    <span className="inline-flex px-2.5 py-1 bg-success-bg text-success-text text-[12px] font-semibold rounded-full">
-                                      Terisi
-                                    </span>
-                                  ) : (
-                                    <span className="inline-flex px-2.5 py-1 bg-warning-bg text-warning-text text-[12px] font-semibold rounded-full">
-                                      Belum menginput
-                                    </span>
-                                  )}
-                                </td>
                               </tr>
                             );
                           })
@@ -444,30 +437,23 @@ const RekapKompetensiSekjurPage = () => {
                           >
                             Rata-rata
                           </th>
-                          <th
-                            scope="col"
-                            className="py-3.5 px-3 xl:px-4 text-[12px] xl:text-[12.5px] font-bold text-center whitespace-nowrap"
-                          >
-                            Status
-                          </th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-line/70">
-                        {advisorRecap.length === 0 ? (
+                        {filledAdvisorRecap.length === 0 ? (
                           <tr>
                             <td
-                              colSpan={ADVISOR_COLUMNS.length + 4}
+                              colSpan={ADVISOR_COLUMNS.length + 3}
                               className="py-12 px-6 text-center text-[14px] text-slate"
                             >
                               {fetchError
                                 ? fetchError
-                                : 'Belum ada data rekap dosen wali untuk periode dan kurikulum ini.'}
+                                : 'Belum ada dosen wali yang mengisi kompetensi untuk periode dan kurikulum ini.'}
                             </td>
                           </tr>
                         ) : (
-                          advisorRecap.map((row, index) => {
+                          filledAdvisorRecap.map((row, index) => {
                             const avg = calculateAverage(row.scores);
-                            const isFilled = row.status === RECAP_STATUS.FILLED;
 
                             return (
                               <tr
@@ -507,18 +493,6 @@ const RekapKompetensiSekjurPage = () => {
 
                                 <td className="py-3.5 px-2.5 xl:px-3 text-center text-[13.5px] font-bold text-ink whitespace-nowrap">
                                   {avg !== '-' ? avg : '–'}
-                                </td>
-
-                                <td className="py-3.5 px-3 xl:px-4 text-center whitespace-nowrap">
-                                  {isFilled ? (
-                                    <span className="inline-flex px-2.5 py-1 bg-success-bg text-success-text text-[12px] font-semibold rounded-full">
-                                      Terisi
-                                    </span>
-                                  ) : (
-                                    <span className="inline-flex px-2.5 py-1 bg-warning-bg text-warning-text text-[12px] font-semibold rounded-full">
-                                      Belum menginput
-                                    </span>
-                                  )}
                                 </td>
                               </tr>
                             );

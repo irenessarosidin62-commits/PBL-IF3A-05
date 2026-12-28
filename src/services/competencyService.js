@@ -303,6 +303,7 @@ export const exportRecapToExcel = ({
   courses = [],
   teacherRecap = [],
   advisorRecap = [],
+  includeStatus = true,
 }) => {
   let exportData = [];
 
@@ -318,7 +319,9 @@ export const exportRecapToExcel = ({
         row[c] = d.scores && d.scores[c] !== undefined ? d.scores[c] : '-';
       });
       row['Rata-rata'] = avg;
-      row['Status'] = d.status;
+      if (includeStatus) {
+        row['Status'] = d.status;
+      }
       return row;
     });
   } else {
@@ -333,7 +336,9 @@ export const exportRecapToExcel = ({
         row[col.label] = d.scores && d.scores[col.key] !== undefined ? d.scores[col.key] : '-';
       });
       row['Rata-rata'] = avg;
-      row['Status'] = d.status;
+      if (includeStatus) {
+        row['Status'] = d.status;
+      }
       return row;
     });
   }
