@@ -1,5 +1,5 @@
-import React, { useState, useMemo } from 'react';
-import { Plus, Check, Pencil, Lightbulb } from 'lucide-react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import { Plus, Check, Pencil, Lightbulb, Building2, Loader2 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import SekjurNavbar from '../../components/sekjur/SekjurNavbar';
 import SekjurSidebar from '../../components/sekjur/SekjurSidebar';
@@ -12,21 +12,29 @@ import { ImporExcelButton, EksporExcelButton } from '../../components/common/Exc
 import { getUserPageSubtitle } from '../../utils/userDisplay';
 import {
   CLASS_KEYS,
+  ROOM_CLASS_KEYS,
   REGULAR_CLASS_KEYS,
-  LECTURER_DIRECTORY,
-  LECTURER_NAME_MAP,
   getClassDisplayLabel,
+  getCourseTotalTeoriJam,
   getCourseTotalJam,
   getCourseSlotConfig,
   validateSlotAssignment,
-  loadStoredDistribusiState,
-  saveDistribusiState,
+  isClassroomCategory,
+  isLabOrWorkspaceCategory,
   isClassFilled,
   hasAnyAssignedInClass,
   calculateLecturerLoadRecap,
-  exportDistribusiBebanToExcel,
-  applyDistribusiImport
+  exportDistribusiBebanToExcel
 } from '../../components/sekjur/distribusiBebanUtils';
+import {
+  fetchSekjurDistribusiBeban,
+  saveSekjurDistribusiKoordinator,
+  saveSekjurDistribusiSlot,
+  saveSekjurDistribusiDraft,
+  submitSekjurDistribusiToKajur,
+  applySekjurDistribusiRecommendation,
+  importSekjurDistribusiExcel
+} from '../../services/sekjurService';
 import { isSameProdi } from '../../components/sekjur/pemetaanDosenWaliUtils';
 import {
   extractJurusanFromUnit,
@@ -43,6 +51,7 @@ const WORKFLOW_STEPS = [
 const SlotRow = ({
   slotType,
   lecturerCode,
+  lecturerNameMap = {},
   koordCode,
   classKey,
   courseName,
@@ -52,6 +61,7 @@ const SlotRow = ({
   const slotLabel = isTeori ? 'Teori' : 'Praktikum';
   const isKoord = Boolean(lecturerCode && koordCode && lecturerCode === koordCode);
   const classLabel = getClassDisplayLabel(classKey);
+  const fullName = lecturerNameMap[lecturerCode] || lecturerCode;
 
   return (
     <div className="flex items-center justify-between gap-2 min-w-[128px]">
@@ -69,9 +79,7 @@ const SlotRow = ({
         <button
           type="button"
           onClick={onSelectSlot}
-          title={`${lecturerCode} — ${
-            LECTURER_NAME_MAP[lecturerCode] || lecturerCode
-          } (Klik untuk ganti dosen ${slotLabel} ${classLabel})`}
+          title={`${lecturerCode} — ${fullName} (Klik untuk ganti dosen ${slotLabel} ${classLabel})`}
           aria-label={`Ganti dosen ${slotLabel} ${courseName} ${classLabel}`}
           className={`h-6 px-2 rounded-[6px] text-[11.5px] font-bold border inline-flex items-center gap-1 transition-colors cursor-pointer shrink-0 ${
             isKoord
@@ -115,13 +123,18 @@ const DistribusiBebanPage = () => {
       )[0] || 'D3 Teknik Informatika'
   );
 
-  // Hydrate persisted state cleanly
-  const [initialSaved] = useState(() => loadStoredDistribusiState());
-  const [currentStep, setCurrentStep] = useState(initialSaved.currentStep);
-  const [courses, setCourses] = useState(initialSaved.courses);
+  // Database-backed state
+  const [currentStep, setCurrentStep] = useState(1);
+  const [courses, setCourses] = useState([]);
+  const [lecturers, setLecturers] = useState([]);
+  const [rooms, setRooms] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isMutating, setIsMutating] = useState(false);
+  const [savingRoomKey, setSavingRoomKey] = useState('');
+  const [fetchError, setFetchError] = useState('');
 
   // Table Filters & Tabs
-  const [activeTab, setActiveTab] = useState('classes'); // 'classes' | 'recap'
+  const [activeTab, setActiveTab] = useState('classes'); // 'classes' | 'rooms' | 'recap'
   const [searchQuery, setSearchQuery] = useState('');
   const [semesterFilter, setSemesterFilter] = useState('Semua');
 
@@ -136,14 +149,63 @@ const DistribusiBebanPage = () => {
     setToast({ message, type });
   };
 
-  const isPeriodActive =
-    selectedTahun === '2026/2027' && selectedSemester === 'Ganjil';
+  const applyServerPayload = useCallback((data) => {
+    setCourses(data.courses || []);
+    setLecturers(data.lecturers || []);
+    setRooms(data.rooms || []);
+    setCurrentStep(Number(data.currentStep) || 1);
+    setFetchError('');
+  }, []);
+
+  const loadDistribusiData = useCallback(async () => {
+    setIsLoading(true);
+    try {
+      const data = await fetchSekjurDistribusiBeban({
+        academicYear: selectedTahun,
+        semester: selectedSemester
+      });
+      applyServerPayload(data);
+    } catch (err) {
+      const msg = err?.message || 'Gagal memuat data distribusi beban pengajar.';
+      setCourses([]);
+      setFetchError(msg);
+      showToast(msg, 'error');
+    } finally {
+      setIsLoading(false);
+    }
+  }, [selectedTahun, selectedSemester, applyServerPayload]);
+
+  useEffect(() => {
+    loadDistribusiData();
+  }, [loadDistribusiData]);
+
+  const lecturerNameMap = useMemo(
+    () => Object.fromEntries(lecturers.map((l) => [l.code, l.name])),
+    [lecturers]
+  );
+
+  // Live room pools derived from Laboran's sarana_prasarana table
+  const classroomRooms = useMemo(
+    () => rooms.filter((r) => isClassroomCategory(r.category)),
+    [rooms]
+  );
+
+  const labOrWorkspaceRooms = useMemo(
+    () => rooms.filter((r) => isLabOrWorkspaceCategory(r.category)),
+    [rooms]
+  );
+
+  const roomById = useMemo(
+    () => new Map(rooms.map((r) => [Number(r.id), r])),
+    [rooms]
+  );
 
   const currentCourses = useMemo(() => {
-    if (!isPeriodActive || userJurusan !== 'Teknik Informatika') return [];
     if (selectedProdi === 'Semua Prodi') return courses;
     return courses.filter((c) => isSameProdi(c.prodi, selectedProdi));
-  }, [userJurusan, courses, selectedProdi, isPeriodActive]);
+  }, [courses, selectedProdi]);
+
+  const isPeriodActive = currentCourses.length > 0;
 
   const availableSemesters = useMemo(
     () =>
@@ -222,7 +284,7 @@ const DistribusiBebanPage = () => {
   const lecturerLoadRecap = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) {
-      return calculateLecturerLoadRecap(semesterFilteredCourses);
+      return calculateLecturerLoadRecap(semesterFilteredCourses, lecturers);
     }
 
     const matchingCourses = semesterFilteredCourses.filter(
@@ -231,15 +293,55 @@ const DistribusiBebanPage = () => {
     );
 
     if (matchingCourses.length > 0) {
-      return calculateLecturerLoadRecap(matchingCourses);
+      return calculateLecturerLoadRecap(matchingCourses, lecturers);
     }
 
-    return calculateLecturerLoadRecap(semesterFilteredCourses).filter(
+    return calculateLecturerLoadRecap(semesterFilteredCourses, lecturers).filter(
       (item) =>
         item.code.toLowerCase().includes(q) ||
         item.name.toLowerCase().includes(q)
     );
-  }, [semesterFilteredCourses, searchQuery]);
+  }, [semesterFilteredCourses, searchQuery, lecturers]);
+
+  // Room Tab Summary Metrics (Ruang dari Laboran, Slot ruang terisi, Ruang bermasalah atau rusak)
+  const roomSummaryStats = useMemo(() => {
+    let totalSlots = 0;
+    let filledSlots = 0;
+
+    currentCourses.forEach((course) => {
+      const { hasTeori, hasPraktik } = getCourseSlotConfig(course);
+      ROOM_CLASS_KEYS.forEach((cls) => {
+        const clsData = course.classes?.[cls] || {};
+        if (hasTeori) {
+          totalSlots += 1;
+          const room = clsData.teoriRoomId
+            ? roomById.get(Number(clsData.teoriRoomId))
+            : null;
+          if (room && room.status !== 'rusak') filledSlots += 1;
+        }
+        if (hasPraktik) {
+          totalSlots += 1;
+          const room = clsData.praktikRoomId
+            ? roomById.get(Number(clsData.praktikRoomId))
+            : null;
+          if (room && room.status !== 'rusak') filledSlots += 1;
+        }
+      });
+    });
+
+    const issueOrBrokenRooms = rooms.filter(
+      (r) => r.status === 'bermasalah' || r.status === 'rusak'
+    ).length;
+
+    return {
+      totalRooms: rooms.length,
+      filledRoomSlots: filledSlots,
+      totalRoomSlots: totalSlots,
+      fillPercent:
+        totalSlots > 0 ? Math.min(100, Math.round((filledSlots / totalSlots) * 100)) : 0,
+      issueOrBrokenRooms
+    };
+  }, [currentCourses, rooms, roomById]);
 
   const maxLoadSks = useMemo(() => {
     if (lecturerLoadRecap.length === 0) return 16;
@@ -258,119 +360,96 @@ const DistribusiBebanPage = () => {
     setSearchQuery('');
   };
 
-  const handleSaveDraf = () => {
+  const handleSaveDraf = async () => {
+    setIsMutating(true);
     try {
-      saveDistribusiState(courses, currentStep);
-      showToast('Draf distribusi beban pengajar berhasil disimpan!');
-    } catch {
-      showToast('Gagal menyimpan draf distribusi beban.', 'error');
+      const data = await saveSekjurDistribusiDraft({
+        academicYear: selectedTahun,
+        semester: selectedSemester
+      });
+      applyServerPayload(data);
+      showToast(
+        data.message || 'Draf distribusi beban pengajar berhasil disimpan ke database!'
+      );
+    } catch (err) {
+      showToast(err?.message || 'Gagal menyimpan draf distribusi beban.', 'error');
+    } finally {
+      setIsMutating(false);
     }
   };
 
-  const handleAjukanKajur = () => {
+  const handleAjukanKajur = async () => {
     if (currentCourses.length === 0) {
-      showToast('Tidak ada data mata kuliah untuk diajukan pada periode ini.', 'error');
+      showToast(
+        'Tidak ada data mata kuliah untuk diajukan pada periode ini.',
+        'error'
+      );
       return;
     }
-    const nextStep = currentStep < 2 ? 2 : currentStep;
-    setCurrentStep(nextStep);
+
+    setIsMutating(true);
     try {
-      saveDistribusiState(courses, nextStep);
-    } catch {
-      // ignore storage quota errors
+      const data = await submitSekjurDistribusiToKajur({
+        academicYear: selectedTahun,
+        semester: selectedSemester
+      });
+      applyServerPayload(data);
+      showToast(
+        data.message || 'Usulan distribusi beban pengajar berhasil diajukan ke Kajur!'
+      );
+    } catch (err) {
+      showToast(
+        err?.message || 'Gagal mengajukan usulan distribusi beban ke Kajur.',
+        'error'
+      );
+    } finally {
+      setIsMutating(false);
     }
-    showToast('Usulan distribusi beban pengajar berhasil diajukan ke Kajur!');
   };
 
-  const handleApplyRecommendation = () => {
+  const handleApplyRecommendation = async () => {
     if (currentCourses.length === 0) {
       showToast('Tidak ada data mata kuliah pada periode ini.', 'error');
       return;
     }
 
-    const activeCourseIds = new Set(currentCourses.map((c) => c.id));
-    let updatedCount = 0;
-
-    const nextCourses = courses.map((course) => {
-      if (!activeCourseIds.has(course.id)) return course;
-
-      const { hasTeori, hasPraktik } = getCourseSlotConfig(course);
-      const currentE = course.classes?.E || { teori: null, praktik: null };
-      const recE = course.recommendedE || {};
-
-      let nextTeori = currentE.teori;
-      let nextPraktik = currentE.praktik;
-
-      if (hasTeori && !nextTeori) {
-        const candidate = recE.teori || course.koord;
-        if (candidate) {
-          const v = validateSlotAssignment({
-            course,
-            classKey: 'E',
-            slotType: 'teori',
-            lecturerCode: candidate
-          });
-          if (v.valid) {
-            nextTeori = v.lecturerCode;
-            updatedCount += 1;
-          }
-        }
-      }
-
-      if (hasPraktik && !nextPraktik) {
-        const candidate = recE.praktik || course.koord;
-        if (candidate) {
-          const v = validateSlotAssignment({
-            course,
-            classKey: 'E',
-            slotType: 'praktik',
-            lecturerCode: candidate
-          });
-          if (v.valid) {
-            nextPraktik = v.lecturerCode;
-            updatedCount += 1;
-          }
-        }
-      }
-
-      return {
-        ...course,
-        classes: {
-          ...course.classes,
-          E: {
-            teori: hasTeori ? nextTeori : null,
-            praktik: hasPraktik ? nextPraktik : null
-          }
-        }
-      };
-    });
-
-    setCourses(nextCourses);
-    saveDistribusiState(nextCourses, currentStep);
-    showToast(
-      updatedCount > 0
-        ? `Rekomendasi sistem berhasil diterapkan pada ${updatedCount} slot kelas!`
-        : 'Seluruh slot Kelas E pada tampilan ini sudah terisi.'
-    );
+    setIsMutating(true);
+    try {
+      const data = await applySekjurDistribusiRecommendation({
+        academicYear: selectedTahun,
+        semester: selectedSemester,
+        prodi: selectedProdi
+      });
+      applyServerPayload(data);
+      showToast(data.message || 'Rekomendasi sistem berhasil diterapkan!');
+    } catch (err) {
+      showToast(err?.message || 'Gagal menerapkan rekomendasi sistem.', 'error');
+    } finally {
+      setIsMutating(false);
+    }
   };
 
-  const handleSaveAssignment = (payload) => {
+  const handleSaveAssignment = async (payload) => {
     const targetCourse = courses.find((c) => c.id === payload.courseId);
     if (!targetCourse) return;
 
     if (payload.mode === 'koordinator') {
-      const nextCourses = courses.map((course) =>
-        course.id === payload.courseId
-          ? { ...course, koord: payload.koord || null }
-          : course
-      );
-      setCourses(nextCourses);
-      saveDistribusiState(nextCourses, currentStep);
-      showToast(
-        payload.koord
-          ? `Koordinator ${targetCourse.code} ditetapkan ke ${payload.koord}.`
-          : `Koordinator ${targetCourse.code} diatur ke belum ditetapkan.`
-      );
+      try {
+        const data = await saveSekjurDistribusiKoordinator({
+          courseId: payload.courseId,
+          academicYear: selectedTahun,
+          semester: selectedSemester,
+          koord: payload.koord || null
+        });
+        applyServerPayload(data);
+        showToast(
+          payload.koord
+            ? `Koordinator ${targetCourse.code} ditetapkan ke ${payload.koord}.`
+            : `Koordinator ${targetCourse.code} diatur ke belum ditetapkan.`
+        );
+      } catch (err) {
+        showToast(err?.message || 'Gagal menyimpan dosen koordinator.', 'error');
+      }
       return;
     }
 
@@ -387,86 +466,171 @@ const DistribusiBebanPage = () => {
       return;
     }
 
-    const nextCourses = courses.map((course) => {
-      if (course.id !== courseId) return course;
-      const existingCls = course.classes?.[classKey] || {
-        teori: null,
-        praktik: null
-      };
-      return {
-        ...course,
-        koord: koord !== undefined ? koord : course.koord,
-        classes: {
-          ...course.classes,
-          [classKey]: {
-            ...existingCls,
-            [slotType]: validation.lecturerCode
-          }
-        }
-      };
-    });
+    try {
+      const data = await saveSekjurDistribusiSlot({
+        courseId,
+        academicYear: selectedTahun,
+        semester: selectedSemester,
+        classKey,
+        slotType,
+        lecturerCode: validation.lecturerCode,
+        koord
+      });
+      applyServerPayload(data);
 
-    setCourses(nextCourses);
-    saveDistribusiState(nextCourses, currentStep);
+      const slotText = slotType === 'teori' ? 'Teori' : 'Praktikum';
+      const classLabel = getClassDisplayLabel(classKey);
+      showToast(
+        validation.lecturerCode
+          ? `Dosen ${slotText} ${classLabel} (${targetCourse.code}) berhasil disimpan!`
+          : `Slot ${slotText} ${classLabel} (${targetCourse.code}) dikosongkan.`
+      );
+    } catch (err) {
+      showToast(err?.message || 'Gagal menyimpan penugasan dosen.', 'error');
+    }
+  };
 
-    const slotText = slotType === 'teori' ? 'Teori' : 'Praktikum';
-    const classLabel = getClassDisplayLabel(classKey);
-    showToast(
-      validation.lecturerCode
-        ? `Dosen ${slotText} ${classLabel} (${targetCourse.code}) berhasil disimpan!`
-        : `Slot ${slotText} ${classLabel} (${targetCourse.code}) dikosongkan.`
-    );
+  const handleSelectRoomSlot = async ({
+    course,
+    classKey,
+    slotType,
+    roomIdValue
+  }) => {
+    const nextRoomId = roomIdValue ? Number(roomIdValue) : null;
+    if (nextRoomId) {
+      const chosenRoom = roomById.get(nextRoomId);
+      if (!chosenRoom) {
+        showToast('Ruangan tidak ditemukan pada data Sarpras Laboran.', 'error');
+        return;
+      }
+      if (chosenRoom.status === 'rusak') {
+        showToast(
+          `Ruang "${chosenRoom.code}" berstatus Rusak dan tidak bisa dipilih.`,
+          'error'
+        );
+        return;
+      }
+      if (slotType === 'teori' && !isClassroomCategory(chosenRoom.category)) {
+        showToast('Slot Teori hanya dapat memilih Ruang Kelas.', 'error');
+        return;
+      }
+      if (slotType === 'praktik' && !isLabOrWorkspaceCategory(chosenRoom.category)) {
+        showToast(
+          'Slot Praktikum hanya dapat memilih Lab Komputer atau Workspace.',
+          'error'
+        );
+        return;
+      }
+    }
+
+    const key = `${course.id}-${classKey}-${slotType}`;
+    setSavingRoomKey(key);
+    try {
+      const data = await saveSekjurDistribusiSlot({
+        courseId: course.id,
+        academicYear: selectedTahun,
+        semester: selectedSemester,
+        classKey,
+        slotType,
+        roomId: nextRoomId
+      });
+      applyServerPayload(data);
+      const slotText = slotType === 'teori' ? 'Teori' : 'Praktikum';
+      const chosenRoom = nextRoomId ? roomById.get(nextRoomId) : null;
+      showToast(
+        chosenRoom
+          ? `Ruang ${slotText} ${getClassDisplayLabel(classKey)} (${course.code}) diatur ke ${chosenRoom.code}.`
+          : `Ruang ${slotText} ${getClassDisplayLabel(classKey)} (${course.code}) dikosongkan.`
+      );
+    } catch (err) {
+      showToast(err?.message || 'Gagal menyimpan pilihan ruangan.', 'error');
+    } finally {
+      setSavingRoomKey('');
+    }
   };
 
   const handleExportExcel = () => {
-    if (filteredCourses.length === 0) {
+    const activeCourses =
+      activeTab === 'rooms' ? currentCourses : filteredCourses;
+
+    if (activeTab === 'recap' && lecturerLoadRecap.length === 0) {
+      showToast('Tidak ada data rekap beban dosen untuk diekspor.', 'error');
+      return;
+    }
+
+    if (activeTab !== 'recap' && activeCourses.length === 0) {
       showToast('Tidak ada data distribusi beban untuk diekspor.', 'error');
       return;
     }
 
     try {
-      const exportRecap = calculateLecturerLoadRecap(filteredCourses);
-      exportDistribusiBebanToExcel(filteredCourses, exportRecap, {
+      exportDistribusiBebanToExcel(activeCourses, lecturerLoadRecap, {
         selectedProdi,
-        selectedTahun
+        selectedTahun,
+        activeTab,
+        rooms
       });
-      showToast('Data distribusi beban pengajar berhasil diekspor ke Excel!');
+      const label =
+        activeTab === 'rooms'
+          ? 'ruang per mata kuliah'
+          : activeTab === 'recap'
+            ? 'rekap beban per dosen'
+            : 'distribusi beban pengajar';
+      showToast(`Data ${label} berhasil diekspor ke Excel!`);
     } catch {
       showToast('Gagal mengekspor data ke Excel.', 'error');
     }
   };
 
-  const handleConfirmImport = (validItems, { allowOverwrite = false } = {}) => {
+  const handleConfirmImport = async (
+    validItems,
+    { allowOverwrite = false } = {}
+  ) => {
     if (!isPeriodActive) {
-      showToast('Periode ini hanya bersifat arsip (baca saja).', 'error');
+      showToast('Tidak ada mata kuliah aktif untuk diimpor.', 'error');
       return;
     }
 
-    const { updatedCourses, appliedSlots, skippedConflicts } =
-      applyDistribusiImport(courses, validItems, { allowOverwrite });
+    setIsMutating(true);
+    try {
+      const data = await importSekjurDistribusiExcel({
+        academicYear: selectedTahun,
+        semester: selectedSemester,
+        validItems,
+        allowOverwrite
+      });
+      applyServerPayload(data);
+      setIsImportOpen(false);
 
-    setCourses(updatedCourses);
-    saveDistribusiState(updatedCourses, currentStep);
-    setIsImportOpen(false);
+      const appliedSlots = data.appliedSlots || 0;
+      const skippedConflicts = data.skippedConflicts || 0;
 
-    if (appliedSlots === 0 && skippedConflicts > 0) {
+      if (appliedSlots === 0 && skippedConflicts > 0) {
+        showToast(
+          `Tidak ada slot yang diubah (${skippedConflicts} penugasan konflik dilewati karena tidak ditimpa).`,
+          'error'
+        );
+        return;
+      }
+
+      if (skippedConflicts > 0) {
+        showToast(
+          `Impor berhasil: ${appliedSlots} slot penugasan disimpan ke database, ${skippedConflicts} konflik dilewati.`
+        );
+        return;
+      }
+
       showToast(
-        `Tidak ada slot yang diubah (${skippedConflicts} penugasan konflik dilewati karena tidak ditimpa).`,
+        `Impor berhasil: ${appliedSlots} slot penugasan distribusi beban disimpan ke database.`
+      );
+    } catch (err) {
+      showToast(
+        err?.message || 'Gagal mengimpor data distribusi beban ke database.',
         'error'
       );
-      return;
+    } finally {
+      setIsMutating(false);
     }
-
-    if (skippedConflicts > 0) {
-      showToast(
-        `Impor berhasil: ${appliedSlots} slot penugasan diperbarui, ${skippedConflicts} konflik dilewati.`
-      );
-      return;
-    }
-
-    showToast(
-      `Impor berhasil: ${appliedSlots} slot penugasan distribusi beban diperbarui.`
-    );
   };
 
   return (
@@ -628,7 +792,7 @@ const DistribusiBebanPage = () => {
                 <button
                   type="button"
                   onClick={handleApplyRecommendation}
-                  disabled={!isPeriodActive || currentCourses.length === 0}
+                  disabled={isLoading || isMutating || !isPeriodActive}
                   className="h-[38px] px-4 bg-[#0A2352] hover:bg-[#071A3D] text-white font-bold text-[13px] rounded-[9px] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Terapkan rekomendasi
@@ -636,14 +800,16 @@ const DistribusiBebanPage = () => {
                 <button
                   type="button"
                   onClick={handleSaveDraf}
-                  className="h-[38px] px-4 bg-white border border-[#D8E0EE] hover:border-[#0A2352]/40 hover:bg-slate-50 text-[#0A2352] font-bold text-[13px] rounded-[9px] transition-colors cursor-pointer"
+                  disabled={isLoading || isMutating}
+                  className="h-[38px] px-4 bg-white border border-[#D8E0EE] hover:border-[#0A2352]/40 hover:bg-slate-50 text-[#0A2352] font-bold text-[13px] rounded-[9px] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Simpan Draf
                 </button>
                 <button
                   type="button"
                   onClick={handleAjukanKajur}
-                  className="h-[38px] px-4 bg-[#FFB020] hover:bg-[#EAA11A] text-[#0A2352] font-bold text-[13px] rounded-[9px] shadow-xs transition-colors cursor-pointer"
+                  disabled={isLoading || isMutating || !isPeriodActive}
+                  className="h-[38px] px-4 bg-[#FFB020] hover:bg-[#EAA11A] text-[#0A2352] font-bold text-[13px] rounded-[9px] shadow-xs transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Ajukan ke Kajur
                 </button>
@@ -666,18 +832,25 @@ const DistribusiBebanPage = () => {
                   <ImporExcelButton
                     size="sm"
                     onClick={() => setIsImportOpen(true)}
-                    disabled={!isPeriodActive || currentCourses.length === 0}
+                    disabled={isLoading || isMutating || !isPeriodActive}
                   />
 
                   <EksporExcelButton
                     size="sm"
                     onClick={handleExportExcel}
-                    disabled={!isPeriodActive || filteredCourses.length === 0}
+                    disabled={
+                      isLoading ||
+                      (activeTab === 'recap'
+                        ? lecturerLoadRecap.length === 0
+                        : activeTab === 'rooms'
+                          ? currentCourses.length === 0
+                          : filteredCourses.length === 0)
+                    }
                   />
                 </div>
               </div>
 
-              {/* Tab Navigasi */}
+              {/* Tab Navigasi (3 Tabs) */}
               <div
                 role="tablist"
                 aria-label="Tampilan distribusi beban pengajar"
@@ -699,6 +872,19 @@ const DistribusiBebanPage = () => {
                 <button
                   type="button"
                   role="tab"
+                  aria-selected={activeTab === 'rooms'}
+                  onClick={() => setActiveTab('rooms')}
+                  className={`h-[38px] px-5 rounded-full text-[13px] transition-colors cursor-pointer ${
+                    activeTab === 'rooms'
+                      ? 'bg-[#0A2352] text-white font-bold'
+                      : 'bg-white border border-[#C7D4EC] text-[#0A2352] hover:bg-[#F8FAFC] font-semibold'
+                  }`}
+                >
+                  Ruang per mata kuliah
+                </button>
+                <button
+                  type="button"
+                  role="tab"
                   aria-selected={activeTab === 'recap'}
                   onClick={() => setActiveTab('recap')}
                   className={`h-[38px] px-5 rounded-full text-[13px] transition-colors cursor-pointer ${
@@ -711,46 +897,48 @@ const DistribusiBebanPage = () => {
                 </button>
               </div>
 
-              {/* Search + Filter Semester */}
-              <div className="mt-3.5 flex flex-wrap items-center gap-2">
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Cari mata kuliah atau kode"
-                  className="w-full sm:w-[250px] h-[38px] px-3.5 bg-white border border-[#CBD5E1] rounded-[9px] text-[13px] text-[#0F1B33] placeholder-[#94A3B8] focus:outline-none focus:border-[#1B4FD8] focus:ring-[3px] focus:ring-[#D6DFF8]"
-                />
+              {/* Search + Filter Semester (Penugasan & Rekap) */}
+              {activeTab !== 'rooms' && (
+                <div className="mt-3.5 flex flex-wrap items-center gap-2">
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Cari mata kuliah atau kode"
+                    className="w-full sm:w-[250px] h-[38px] px-3.5 bg-white border border-[#CBD5E1] rounded-[9px] text-[13px] text-[#0F1B33] placeholder-[#94A3B8] focus:outline-none focus:border-[#1B4FD8] focus:ring-[3px] focus:ring-[#D6DFF8]"
+                  />
 
-                <button
-                  type="button"
-                  onClick={() => setSemesterFilter('Semua')}
-                  className={`h-[36px] px-4 rounded-full text-[12.5px] transition-colors cursor-pointer ${
-                    semesterFilter === 'Semua'
-                      ? 'bg-[#0A2352] text-white font-bold'
-                      : 'bg-white border border-[#C7D4EC] text-[#0A2352] hover:bg-[#F8FAFC] font-semibold'
-                  }`}
-                >
-                  Semua
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => setSemesterFilter('Semua')}
+                    className={`h-[36px] px-4 rounded-full text-[12.5px] transition-colors cursor-pointer ${
+                      semesterFilter === 'Semua'
+                        ? 'bg-[#0A2352] text-white font-bold'
+                        : 'bg-white border border-[#C7D4EC] text-[#0A2352] hover:bg-[#F8FAFC] font-semibold'
+                    }`}
+                  >
+                    Semua
+                  </button>
 
-                {availableSemesters.map((sem) => {
-                  const isSelected = String(semesterFilter) === String(sem);
-                  return (
-                    <button
-                      key={sem}
-                      type="button"
-                      onClick={() => setSemesterFilter(String(sem))}
-                      className={`h-[36px] px-4 rounded-full text-[12.5px] transition-colors cursor-pointer ${
-                        isSelected
-                          ? 'bg-[#0A2352] text-white font-bold'
-                          : 'bg-white border border-[#C7D4EC] text-[#0A2352] hover:bg-[#F8FAFC] font-semibold'
-                      }`}
-                    >
-                      Semester {sem}
-                    </button>
-                  );
-                })}
-              </div>
+                  {availableSemesters.map((sem) => {
+                    const isSelected = String(semesterFilter) === String(sem);
+                    return (
+                      <button
+                        key={sem}
+                        type="button"
+                        onClick={() => setSemesterFilter(String(sem))}
+                        className={`h-[36px] px-4 rounded-full text-[12.5px] transition-colors cursor-pointer ${
+                          isSelected
+                            ? 'bg-[#0A2352] text-white font-bold'
+                            : 'bg-white border border-[#C7D4EC] text-[#0A2352] hover:bg-[#F8FAFC] font-semibold'
+                        }`}
+                      >
+                        Semester {sem}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
 
               {/* Legend (khusus tab Penugasan per kelas) */}
               {activeTab === 'classes' && (
@@ -776,7 +964,25 @@ const DistribusiBebanPage = () => {
                 </div>
               )}
 
-              {activeTab === 'classes' ? (
+              {isLoading ? (
+                <div className="mt-6 py-14 flex flex-col items-center justify-center gap-2.5 text-[#51607A] border border-[#E2E8F0] rounded-[12px] bg-[#F8FAFD]">
+                  <Loader2 size={24} className="animate-spin text-[#1B4FD8]" />
+                  <p className="text-[13.5px] font-medium">
+                    Memuat data mata kuliah, dosen, dan ruangan dari database...
+                  </p>
+                </div>
+              ) : fetchError ? (
+                <div className="mt-6 py-10 px-5 text-center border border-[#FECACA] rounded-[12px] bg-[#FEF2F2] text-[#B42318]">
+                  <p className="text-[13.5px] font-semibold">{fetchError}</p>
+                  <button
+                    type="button"
+                    onClick={loadDistribusiData}
+                    className="mt-3 h-[36px] px-4 bg-white border border-[#FECACA] hover:bg-[#FEE4E2] text-[#B42318] font-bold text-[12.5px] rounded-[8px] transition-colors cursor-pointer"
+                  >
+                    Muat Ulang Data
+                  </button>
+                </div>
+              ) : activeTab === 'classes' ? (
               /* Grouped Table with Horizontal Scrolling Only on Container */
               <div className="mt-4 border border-[#D8E0EE] rounded-[12px] overflow-hidden bg-white shadow-2xs">
                 <div className="overflow-x-auto">
@@ -975,7 +1181,7 @@ const DistribusiBebanPage = () => {
                                   title={
                                     course.koord
                                       ? `${course.koord} — ${
-                                          LECTURER_NAME_MAP[course.koord] ||
+                                          lecturerNameMap[course.koord] ||
                                           course.koord
                                         } (Klik untuk ubah Koordinator)`
                                       : 'Tetapkan Dosen Koordinator'
@@ -1014,6 +1220,7 @@ const DistribusiBebanPage = () => {
                                         <SlotRow
                                           slotType="teori"
                                           lecturerCode={clsData.teori}
+                                          lecturerNameMap={lecturerNameMap}
                                           koordCode={course.koord}
                                           classKey={cls}
                                           courseName={course.name}
@@ -1032,6 +1239,7 @@ const DistribusiBebanPage = () => {
                                         <SlotRow
                                           slotType="praktik"
                                           lecturerCode={clsData.praktik}
+                                          lecturerNameMap={lecturerNameMap}
                                           koordCode={course.koord}
                                           classKey={cls}
                                           courseName={course.name}
@@ -1068,14 +1276,308 @@ const DistribusiBebanPage = () => {
                   </table>
                 </div>
               </div>
+              ) : activeTab === 'rooms' ? (
+                <div className="mt-4 space-y-4">
+                  {/* Info Banner terintegrasi Laboran */}
+                  <div className="bg-[#F5F8FF] border border-[#D8E2F3] rounded-[12px] px-4 py-3 flex items-start sm:items-center gap-3">
+                    <Building2
+                      size={18}
+                      strokeWidth={2}
+                      className="text-[#1B4FD8] shrink-0 mt-0.5 sm:mt-0"
+                      aria-hidden="true"
+                    />
+                    <p className="text-[12.5px] sm:text-[13px] text-[#1E3A8A] leading-relaxed">
+                      Data ruang diinput oleh <strong className="font-bold">Laboran</strong>. Sekjur memilih ruang untuk tiap kelas (A sampai E) pada setiap mata kuliah, tetapi tidak mengubah data ruangnya. Ruang berstatus Rusak tidak bisa dipilih.
+                    </p>
+                  </div>
+
+                  {/* 3 Room Summary Cards */}
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div className="bg-white rounded-[14px] border border-[#D8E0EE] px-5 py-4 shadow-[0_2px_10px_rgba(10,35,82,0.03)]">
+                      <p className="text-[12.5px] font-medium text-[#51607A]">
+                        Ruang dari Laboran
+                      </p>
+                      <p className="text-[24px] font-semibold text-[#0A2352] mt-1 leading-tight">
+                        {roomSummaryStats.totalRooms} ruang
+                      </p>
+                    </div>
+
+                    <div className="bg-white rounded-[14px] border border-[#D8E0EE] px-5 py-4 shadow-[0_2px_10px_rgba(10,35,82,0.03)]">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-[12.5px] font-medium text-[#51607A]">
+                          Slot ruang terisi
+                        </p>
+                        <p className="text-[18px] font-semibold text-[#9A6700] leading-tight">
+                          {roomSummaryStats.filledRoomSlots} / {roomSummaryStats.totalRoomSlots}
+                        </p>
+                      </div>
+                      <div className="mt-3 h-2 bg-[#EEF2F7] rounded-full overflow-hidden">
+                        <div
+                          className="h-full bg-[#FFB020] rounded-full transition-all duration-300"
+                          style={{ width: `${roomSummaryStats.fillPercent}%` }}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="bg-white rounded-[14px] border border-[#D8E0EE] px-5 py-4 shadow-[0_2px_10px_rgba(10,35,82,0.03)]">
+                      <p className="text-[12.5px] font-medium text-[#51607A]">
+                        Ruang bermasalah atau rusak
+                      </p>
+                      <p className="text-[24px] font-semibold text-[#B42318] mt-1 leading-tight">
+                        {roomSummaryStats.issueOrBrokenRooms}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Legend Rule for Room Selection */}
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12.5px] text-[#51607A]">
+                    <span>
+                      <strong className="font-bold text-[#0F1B33]">T</strong> = ruang Teori ·{' '}
+                      <strong className="font-bold text-[#0F1B33]">P</strong> = ruang Praktikum
+                    </span>
+                    <span>
+                      Teori hanya memilih Ruang Kelas. Praktikum memilih Lab Komputer atau Workspace.
+                    </span>
+                  </div>
+
+                  {/* Room Table */}
+                  <div className="border border-[#D8E0EE] rounded-[12px] overflow-hidden bg-white shadow-2xs">
+                    <div className="overflow-x-auto">
+                      <table className="w-full min-w-[1440px] text-left border-collapse text-[13px]">
+                        <thead>
+                          <tr className="bg-[#0A2352] text-white font-bold text-[11px] uppercase tracking-wider">
+                            <th scope="col" className="py-3.5 px-4 min-w-[230px]">
+                              Nama Mata Kuliah
+                            </th>
+                            <th scope="col" className="py-3.5 px-3 text-center w-24">
+                              Total SKS
+                            </th>
+                            <th scope="col" className="py-3.5 px-3 text-center w-20">
+                              Teori
+                            </th>
+                            <th scope="col" className="py-3.5 px-3 text-center w-20">
+                              Praktik
+                            </th>
+                            <th scope="col" className="py-3.5 px-3 text-center w-24">
+                              Total Jam
+                            </th>
+                            <th scope="col" className="py-3.5 px-3 text-center w-28">
+                              Koordinator
+                            </th>
+                            <th scope="col" className="py-3.5 px-3 text-center w-24">
+                              Sesi
+                            </th>
+                            {ROOM_CLASS_KEYS.map((cls) => (
+                              <th
+                                key={cls}
+                                scope="col"
+                                className="py-3.5 px-3 text-center min-w-[205px]"
+                              >
+                                {getClassDisplayLabel(cls)}
+                              </th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-[#E2E8F0] bg-white">
+                          {currentCourses.length > 0 ? (
+                            currentCourses.map((course) => {
+                              const { hasTeori, hasPraktik } =
+                                getCourseSlotConfig(course);
+                              const teoriJam = getCourseTotalTeoriJam(course);
+                              const totalJam = getCourseTotalJam(course);
+
+                              const sksParts = [];
+                              if (hasTeori) sksParts.push(`${course.sksTeori}T`);
+                              if (hasPraktik) sksParts.push(`${course.sksPraktikum}P`);
+
+                              return (
+                                <tr
+                                  key={course.id}
+                                  className="hover:bg-[#F8FAFC] transition-colors align-top"
+                                >
+                                  <td className="py-3.5 px-4">
+                                    <div className="font-bold text-[#0F1B33] leading-snug">
+                                      {course.name}
+                                    </div>
+                                    <div className="text-[11.5px] text-[#51607A] mt-0.5 flex flex-wrap items-center gap-1.5">
+                                      <span>
+                                        {sksParts.length > 0
+                                          ? `${sksParts.join(' + ')} SKS`
+                                          : `${course.sks} SKS`}
+                                      </span>
+                                      {selectedProdi === 'Semua Prodi' && (
+                                        <>
+                                          <span className="text-slate-300">•</span>
+                                          <span className="font-medium text-[#1B4FD8]">
+                                            {course.prodi}
+                                          </span>
+                                        </>
+                                      )}
+                                    </div>
+                                  </td>
+                                  <td className="py-3.5 px-3 text-center font-extrabold text-[#0A2352]">
+                                    {course.sks}
+                                  </td>
+                                  <td className="py-3.5 px-3 text-center font-medium text-[#0F1B33]">
+                                    {teoriJam}
+                                  </td>
+                                  <td className="py-3.5 px-3 text-center font-medium text-[#0F1B33]">
+                                    {course.praktikJam}
+                                  </td>
+                                  <td className="py-3.5 px-3 text-center font-bold text-[#0A2352] whitespace-nowrap">
+                                    {totalJam} jam
+                                  </td>
+                                  <td className="py-3.5 px-3 text-center">
+                                    {course.koord ? (
+                                      <span
+                                        title={`${course.koord} — ${
+                                          lecturerNameMap[course.koord] || course.koord
+                                        }`}
+                                        className="inline-block px-2.5 py-0.5 rounded-[6px] bg-[#FEF3C7] border border-[#FCD34D] text-[#92400E] font-bold text-[11.5px]"
+                                      >
+                                        {course.koord}
+                                      </span>
+                                    ) : (
+                                      <span className="text-[12px] text-[#94A3B8]">
+                                        -
+                                      </span>
+                                    )}
+                                  </td>
+                                  <td className="py-3.5 px-3 text-center text-[#51607A] font-medium whitespace-nowrap">
+                                    {ROOM_CLASS_KEYS.length} kelas
+                                  </td>
+
+                                  {ROOM_CLASS_KEYS.map((cls) => {
+                                    const clsData = course.classes?.[cls] || {};
+                                    const teoriKey = `${course.id}-${cls}-teori`;
+                                    const praktikKey = `${course.id}-${cls}-praktik`;
+
+                                    return (
+                                      <td key={cls} className="py-3 px-2.5">
+                                        {!hasTeori && !hasPraktik ? (
+                                          <span className="text-[11.5px] text-[#94A3B8]">
+                                            Tidak perlu ruang
+                                          </span>
+                                        ) : (
+                                          <div className="space-y-1.5">
+                                            {hasTeori && (
+                                              <div className="flex items-center gap-1.5">
+                                                <span className="w-5 h-5 rounded-[5px] bg-[#EFF4FF] text-[#1B4FD8] text-[10.5px] font-bold inline-flex items-center justify-center shrink-0">
+                                                  T
+                                                </span>
+                                                <select
+                                                  aria-label={`Ruang Teori ${course.name} Kelas ${cls}`}
+                                                  value={
+                                                    clsData.teoriRoomId
+                                                      ? String(clsData.teoriRoomId)
+                                                      : ''
+                                                  }
+                                                  disabled={savingRoomKey === teoriKey}
+                                                  onChange={(e) =>
+                                                    handleSelectRoomSlot({
+                                                      course,
+                                                      classKey: cls,
+                                                      slotType: 'teori',
+                                                      roomIdValue: e.target.value
+                                                    })
+                                                  }
+                                                  className="w-full min-w-[162px] h-[34px] px-2.5 bg-white border border-[#CBD5E1] rounded-[8px] text-[12.5px] font-medium text-[#0F1B33] focus:outline-none focus:border-[#1B4FD8] focus:ring-[2px] focus:ring-[#D6DFF8] cursor-pointer disabled:bg-slate-100"
+                                                >
+                                                  <option value="">
+                                                    Pilih ruang kelas
+                                                  </option>
+                                                  {classroomRooms.map((r) => (
+                                                    <option
+                                                      key={r.id}
+                                                      value={String(r.id)}
+                                                      disabled={r.isBroken}
+                                                    >
+                                                      {r.code} · {r.capacity} orang
+                                                      {r.isBroken
+                                                        ? ' (Rusak)'
+                                                        : r.isIssue
+                                                          ? ' (Bermasalah)'
+                                                          : ''}
+                                                    </option>
+                                                  ))}
+                                                </select>
+                                              </div>
+                                            )}
+
+                                            {hasPraktik && (
+                                              <div className="flex items-center gap-1.5">
+                                                <span className="w-5 h-5 rounded-[5px] bg-[#FEF9C3] text-[#92400E] text-[10.5px] font-bold inline-flex items-center justify-center shrink-0">
+                                                  P
+                                                </span>
+                                                <select
+                                                  aria-label={`Ruang Praktikum ${course.name} Kelas ${cls}`}
+                                                  value={
+                                                    clsData.praktikRoomId
+                                                      ? String(clsData.praktikRoomId)
+                                                      : ''
+                                                  }
+                                                  disabled={savingRoomKey === praktikKey}
+                                                  onChange={(e) =>
+                                                    handleSelectRoomSlot({
+                                                      course,
+                                                      classKey: cls,
+                                                      slotType: 'praktik',
+                                                      roomIdValue: e.target.value
+                                                    })
+                                                  }
+                                                  className="w-full min-w-[162px] h-[34px] px-2.5 bg-white border border-[#CBD5E1] rounded-[8px] text-[12.5px] font-medium text-[#0F1B33] focus:outline-none focus:border-[#1B4FD8] focus:ring-[2px] focus:ring-[#D6DFF8] cursor-pointer disabled:bg-slate-100"
+                                                >
+                                                  <option value="">
+                                                    Pilih lab / workspace
+                                                  </option>
+                                                  {labOrWorkspaceRooms.map((r) => (
+                                                    <option
+                                                      key={r.id}
+                                                      value={String(r.id)}
+                                                      disabled={r.isBroken}
+                                                    >
+                                                      {r.code} · {r.capacity} orang
+                                                      {r.isBroken
+                                                        ? ' (Rusak)'
+                                                        : r.isIssue
+                                                          ? ' (Bermasalah)'
+                                                          : ''}
+                                                    </option>
+                                                  ))}
+                                                </select>
+                                              </div>
+                                            )}
+                                          </div>
+                                        )}
+                                      </td>
+                                    );
+                                  })}
+                                </tr>
+                              );
+                            })
+                          ) : (
+                            <tr>
+                              <td
+                                colSpan={7 + ROOM_CLASS_KEYS.length}
+                                className="py-12 px-4 text-center text-[#51607A] text-[13.5px]"
+                              >
+                                {`Belum ada data mata kuliah untuk Tahun Ajaran ${selectedTahun} Semester ${selectedSemester}.`}
+                              </td>
+                            </tr>
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </div>
               ) : (
                 <div className="mt-4">
                   <p className="text-[12.5px] text-[#51607A] mb-3">
-                    Perhitungan beban SKS berdasarkan komponen slot Teori dan Praktikum yang diampu masing-masing dosen pada Semester {selectedSemester} {selectedTahun}. Koordinator tanpa slot kelas tidak dihitung sebagai pengampu.
+                    Perhitungan beban mengajar dihitung otomatis berdasarkan penugasan dosen pada tab Penugasan per kelas untuk Semester {selectedSemester} {selectedTahun}. Koordinator tanpa slot kelas tidak dihitung sebagai pengampu.
                   </p>
                   <div className="border border-[#D8E0EE] rounded-[12px] overflow-hidden bg-white">
                     <div className="overflow-x-auto">
-                      <table className="w-full min-w-[780px] text-left border-collapse text-[13px]">
+                      <table className="w-full min-w-[960px] text-left border-collapse text-[13px]">
                         <thead>
                           <tr className="bg-[#0A2352] text-white font-bold text-[11px] uppercase tracking-wider">
                             <th scope="col" className="py-3 px-4 w-14 text-center">
@@ -1084,23 +1586,23 @@ const DistribusiBebanPage = () => {
                             <th scope="col" className="py-3 px-4 w-20">
                               Kode
                             </th>
-                            <th scope="col" className="py-3 px-4 min-w-[230px]">
+                            <th scope="col" className="py-3 px-4 min-w-[200px]">
                               Nama Dosen
                             </th>
-                            <th scope="col" className="py-3 px-3 text-center w-24">
-                              Mata Kuliah
-                            </th>
-                            <th scope="col" className="py-3 px-3 text-center w-32">
-                              Slot Teori
-                            </th>
-                            <th scope="col" className="py-3 px-3 text-center w-32">
-                              Slot Praktikum
+                            <th scope="col" className="py-3 px-4 min-w-[220px]">
+                              Mata Kuliah Diampu
                             </th>
                             <th scope="col" className="py-3 px-3 text-center w-28">
-                              Total SKS
+                              Jumlah Kelas
                             </th>
-                            <th scope="col" className="py-3 px-4 min-w-[200px]">
-                              Proporsi Beban
+                            <th scope="col" className="py-3 px-3 text-center w-36">
+                              Total Jam Teori
+                            </th>
+                            <th scope="col" className="py-3 px-3 text-center w-36">
+                              Total Jam Praktikum
+                            </th>
+                            <th scope="col" className="py-3 px-4 min-w-[210px]">
+                              Total Beban Mengajar
                             </th>
                           </tr>
                         </thead>
@@ -1114,38 +1616,49 @@ const DistribusiBebanPage = () => {
                               return (
                                 <tr
                                   key={item.code}
-                                  className="hover:bg-[#F8FAFC] transition-colors"
+                                  className="hover:bg-[#F8FAFC] transition-colors align-top"
                                 >
-                                  <td className="py-3 px-4 text-center font-semibold text-[#51607A]">
+                                  <td className="py-3.5 px-4 text-center font-semibold text-[#51607A]">
                                     {index + 1}
                                   </td>
-                                  <td className="py-3 px-4 font-bold text-[#0A2352]">
+                                  <td className="py-3.5 px-4 font-bold text-[#0A2352]">
                                     {item.code}
                                   </td>
-                                  <td className="py-3 px-4 font-semibold text-[#0F1B33]">
+                                  <td className="py-3.5 px-4 font-semibold text-[#0F1B33]">
                                     {item.name}
                                   </td>
-                                  <td className="py-3 px-3 text-center text-[#51607A] font-medium">
-                                    {item.courseCount} MK
+                                  <td className="py-3.5 px-4 text-[#0F1B33]">
+                                    <div className="font-semibold text-[12.5px]">
+                                      {item.courseCount} Mata Kuliah
+                                    </div>
+                                    <div className="text-[11.5px] text-[#51607A] mt-0.5 leading-snug">
+                                      {item.courseNames?.join(', ') || '-'}
+                                    </div>
                                   </td>
-                                  <td className="py-3 px-3 text-center text-[#51607A] font-medium">
-                                    {item.teoriSlots} slot ({item.sksTeori} SKS)
+                                  <td className="py-3.5 px-3 text-center text-[#0F1B33] font-semibold">
+                                    {item.classCount} kelas
                                   </td>
-                                  <td className="py-3 px-3 text-center text-[#51607A] font-medium">
-                                    {item.praktikSlots} slot ({item.sksPraktikum} SKS)
+                                  <td className="py-3.5 px-3 text-center text-[#51607A] font-medium">
+                                    {item.teoriHours} jam ({item.sksTeori} SKS)
                                   </td>
-                                  <td className="py-3 px-3 text-center font-bold text-[#0A2352]">
-                                    {item.totalSks} SKS
+                                  <td className="py-3.5 px-3 text-center text-[#51607A] font-medium">
+                                    {item.praktikHours} jam ({item.sksPraktikum} SKS)
                                   </td>
-                                  <td className="py-3 px-4">
-                                    <div className="flex items-center gap-3">
+                                  <td className="py-3.5 px-4">
+                                    <div className="flex items-center justify-between gap-2 text-[12.5px] font-bold text-[#0A2352] mb-1.5">
+                                      <span>{item.totalSks} SKS</span>
+                                      <span className="text-[#51607A] font-semibold">
+                                        {item.totalJam} jam
+                                      </span>
+                                    </div>
+                                    <div className="flex items-center gap-2.5">
                                       <div className="flex-1 h-2 bg-[#EEF2F7] rounded-full overflow-hidden">
                                         <div
                                           className="h-full bg-[#FFB020] rounded-full transition-all duration-300"
                                           style={{ width: `${pct}%` }}
                                         />
                                       </div>
-                                      <span className="text-[11.5px] font-semibold text-[#51607A] w-10 text-right">
+                                      <span className="text-[11.5px] font-semibold text-[#51607A] w-9 text-right">
                                         {pct}%
                                       </span>
                                     </div>
@@ -1161,7 +1674,7 @@ const DistribusiBebanPage = () => {
                               >
                                 {!isPeriodActive
                                   ? `Belum ada data rekap beban dosen untuk Tahun Ajaran ${selectedTahun} Semester ${selectedSemester}.`
-                                  : 'Tidak ada data dosen pengampu yang sesuai dengan filter yang dipilih.'}
+                                  : 'Belum ada penugasan dosen pengampu pada filter yang dipilih.'}
                               </td>
                             </tr>
                           )}
@@ -1187,7 +1700,7 @@ const DistribusiBebanPage = () => {
           course={activeEditingCourse}
           classKey={editingTarget.classKey}
           slotType={editingTarget.slotType}
-          lecturers={LECTURER_DIRECTORY}
+          lecturers={lecturers}
           onClose={() => setEditingTarget(null)}
           onSave={handleSaveAssignment}
         />
@@ -1198,6 +1711,7 @@ const DistribusiBebanPage = () => {
         onClose={() => setIsImportOpen(false)}
         courses={courses}
         templateCourses={filteredCourses.length > 0 ? filteredCourses : currentCourses}
+        lecturers={lecturers}
         onConfirmImport={handleConfirmImport}
       />
     </div>

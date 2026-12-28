@@ -1,5 +1,5 @@
-import React, { useState, useMemo } from 'react';
-import { Plus, X } from 'lucide-react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import { Plus, X, Loader2 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import SekjurNavbar from '../../components/sekjur/SekjurNavbar';
 import SekjurSidebar from '../../components/sekjur/SekjurSidebar';
@@ -9,16 +9,18 @@ import PageHeader from '../../components/common/PageHeader';
 import { ImporExcelButton, EksporExcelButton } from '../../components/common/ExcelButton';
 import { getUserPageSubtitle } from '../../utils/userDisplay';
 import {
-  loadStoredDosenWali,
-  saveStoredDosenWali,
   getLecturerAssignedProdis,
   getLecturerStatusInfo,
   computeDosenWaliSummary,
-  assignDosenWaliClass,
-  removeDosenWaliClass,
   exportDosenWaliToExcel,
   isSameProdi
 } from '../../components/sekjur/pemetaanDosenWaliUtils';
+import {
+  fetchSekjurDosenWali,
+  assignSekjurDosenWali,
+  removeSekjurDosenWali,
+  importSekjurDosenWali
+} from '../../services/sekjurService';
 import { extractJurusanFromUnit } from '../../constants/competencyConstants';
 import {
   TetapkanDosenWaliDialog,
@@ -43,8 +45,10 @@ const PemetaanDosenWaliPage = () => {
   const [selectedTahun, setSelectedTahun] = useState('2026/2027');
   const [selectedProdi, setSelectedProdi] = useState('Semua Prodi');
 
-  // Persisted Dosen Wali state
-  const [lecturers, setLecturers] = useState(() => loadStoredDosenWali());
+  // Database-backed Dosen Wali state
+  const [lecturers, setLecturers] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [fetchError, setFetchError] = useState('');
 
   // Modals
   const [isAssignModalOpen, setIsAssignModalOpen] = useState(false);
@@ -57,11 +61,31 @@ const PemetaanDosenWaliPage = () => {
     setToast({ message, type });
   };
 
-  const isTahunActive = selectedTahun === '2026/2027';
+  const loadDosenWali = useCallback(async () => {
+    setIsLoading(true);
+    try {
+      const data = await fetchSekjurDosenWali({ academicYear: selectedTahun });
+      setLecturers(data.lecturers || []);
+      setFetchError('');
+    } catch (err) {
+      const msg = err?.message || 'Gagal memuat data pemetaan dosen wali.';
+      setLecturers([]);
+      setFetchError(msg);
+      showToast(msg, 'error');
+    } finally {
+      setIsLoading(false);
+    }
+  }, [selectedTahun]);
+
+  useEffect(() => {
+    loadDosenWali();
+  }, [loadDosenWali]);
+
+  const isTahunActive = lecturers.length > 0 || selectedTahun === '2026/2027';
 
   // Scoped lecturers & classes for active Tahun Ajaran + Prodi filter
   const visibleLecturers = useMemo(() => {
-    if (!isTahunActive || userJurusan !== 'Teknik Informatika') return [];
+    if (!isTahunActive) return [];
 
     return lecturers
       .map((dosen) => {
@@ -87,7 +111,7 @@ const PemetaanDosenWaliPage = () => {
 
   // Dynamic Summary KPI metrics
   const summary = useMemo(() => {
-    if (!isTahunActive || userJurusan !== 'Teknik Informatika') {
+    if (!isTahunActive) {
       return {
         activeDosenCount: 0,
         activeClassesCount: 0,
@@ -96,66 +120,57 @@ const PemetaanDosenWaliPage = () => {
       };
     }
     return computeDosenWaliSummary(lecturers, selectedProdi);
-  }, [userJurusan, lecturers, selectedProdi, isTahunActive]);
+  }, [lecturers, selectedProdi, isTahunActive]);
 
-  // Handlers
-  const handleAssignSubmit = ({ prodi, angkatan, kelas, lecturerId }) => {
-    const result = assignDosenWaliClass(lecturers, {
-      prodi,
-      angkatan,
-      kelas,
-      lecturerId
-    });
-
-    if (!result.success) {
-      return result;
-    }
-
-    setLecturers(result.updated);
-    saveStoredDosenWali(result.updated);
-
-    if (result.transferredFrom) {
-      showToast(
-        `${result.classLabel} ditetapkan ke ${result.targetName} (dipindahkan dari ${result.transferredFrom}).`
-      );
-    } else {
-      showToast(
-        `${result.classLabel} berhasil ditetapkan ke ${result.targetName}!`
-      );
-    }
-
-    return result;
-  };
-
-  const handleConfirmImport = (validAssignments = []) => {
-    let nextLecturers = lecturers;
-    let appliedCount = 0;
-
-    validAssignments.forEach((item) => {
-      const res = assignDosenWaliClass(nextLecturers, {
-        prodi: item.prodi,
-        angkatan: item.angkatan,
-        kelas: item.kelas,
-        lecturerId: item.lecturerId
+  // Handlers (MySQL-backed)
+  const handleAssignSubmit = async ({ prodi, angkatan, kelas, lecturerId }) => {
+    try {
+      const res = await assignSekjurDosenWali({
+        academicYear: selectedTahun,
+        prodi,
+        angkatan,
+        kelas,
+        lecturerId
       });
-      if (res.success) {
-        nextLecturers = res.updated;
-        appliedCount += 1;
-      }
-    });
-
-    if (appliedCount > 0) {
-      setLecturers(nextLecturers);
-      saveStoredDosenWali(nextLecturers);
-      showToast(`${appliedCount} pemetaan dosen wali berhasil diimpor!`);
+      setLecturers(res.lecturers || []);
+      showToast(res.message);
+      return { success: true };
+    } catch (err) {
+      return {
+        success: false,
+        error: err?.message || 'Penetapan dosen wali gagal disimpan.'
+      };
     }
   };
 
-  const handleRemoveClass = (lecturerId, classId, classLabel) => {
-    const updated = removeDosenWaliClass(lecturers, lecturerId, classId);
-    setLecturers(updated);
-    saveStoredDosenWali(updated);
-    showToast(`Penugasan kelas ${classLabel} dilepas.`);
+  const handleConfirmImport = async (validAssignments = []) => {
+    if (validAssignments.length === 0) {
+      showToast('Tidak ada pemetaan baru yang perlu diimpor.', 'error');
+      return;
+    }
+
+    try {
+      const res = await importSekjurDosenWali({
+        academicYear: selectedTahun,
+        assignments: validAssignments
+      });
+      setLecturers(res.lecturers || []);
+      showToast(res.message);
+    } catch (err) {
+      showToast(err?.message || 'Gagal mengimpor pemetaan dosen wali.', 'error');
+    }
+  };
+
+  const handleRemoveClass = async (lecturerId, classId, classLabel) => {
+    try {
+      const res = await removeSekjurDosenWali(classId, {
+        academicYear: selectedTahun
+      });
+      setLecturers(res.lecturers || []);
+      showToast(res.message || `Penugasan kelas ${classLabel} dilepas.`);
+    } catch (err) {
+      showToast(err?.message || 'Gagal melepas penugasan kelas wali.', 'error');
+    }
   };
 
   const handleExportExcel = () => {
@@ -319,7 +334,28 @@ const PemetaanDosenWaliPage = () => {
                     </thead>
 
                     <tbody className="divide-y divide-[#E2E8F0]">
-                      {visibleLecturers.length > 0 ? (
+                      {isLoading ? (
+                        <tr>
+                          <td
+                            colSpan={5}
+                            className="py-12 px-4 text-center text-[#51607A] text-[13.5px]"
+                          >
+                            <span className="inline-flex items-center gap-2">
+                              <Loader2 size={16} className="animate-spin text-[#1B4FD8]" />
+                              <span>Memuat data pemetaan dosen wali dari database...</span>
+                            </span>
+                          </td>
+                        </tr>
+                      ) : fetchError ? (
+                        <tr>
+                          <td
+                            colSpan={5}
+                            className="py-12 px-4 text-center text-[#B42318] text-[13.5px]"
+                          >
+                            {fetchError}
+                          </td>
+                        </tr>
+                      ) : visibleLecturers.length > 0 ? (
                         visibleLecturers.map((dosen) => {
                           const badgeStyle =
                             STATUS_BADGE_CLASSES[dosen.statusInfo.variant] ||

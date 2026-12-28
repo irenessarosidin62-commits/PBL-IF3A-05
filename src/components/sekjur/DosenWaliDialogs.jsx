@@ -27,8 +27,9 @@ export const TetapkanDosenWaliDialog = ({
   const [prodi, setProdi] = useState(() => prodiList[0] || 'D3 Teknik Informatika');
   const [angkatan, setAngkatan] = useState('2026');
   const [kelas, setKelas] = useState('A');
-  const [dosenId, setDosenId] = useState(() => String(lecturers[4]?.id || lecturers[0]?.id || '5'));
+  const [dosenId, setDosenId] = useState(() => String(lecturers[0]?.id || ''));
   const [openDropdown, setOpenDropdown] = useState(null); // 'prodi' | 'angkatan' | 'kelas' | 'dosen' | null
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -56,21 +57,32 @@ export const TetapkanDosenWaliDialog = ({
     label: `${d.name} (NIP: ${d.nip})`
   }));
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    const result = onSubmit({
-      prodi,
-      angkatan,
-      kelas,
-      lecturerId: Number(dosenId)
-    });
-
-    if (result && !result.success) {
-      setError(result.error || 'Penetapan dosen wali gagal.');
+    if (!dosenId) {
+      setError('Silakan pilih dosen wali.');
       return;
     }
 
-    onClose();
+    setIsSubmitting(true);
+    setError('');
+    try {
+      const result = await onSubmit({
+        prodi,
+        angkatan,
+        kelas,
+        lecturerId: Number(dosenId)
+      });
+
+      if (result && !result.success) {
+        setError(result.error || 'Penetapan dosen wali gagal.');
+        return;
+      }
+
+      onClose();
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -200,10 +212,11 @@ export const TetapkanDosenWaliDialog = ({
             </button>
             <button
               type="submit"
-              className="h-[42px] px-5 bg-[#0A2352] hover:bg-[#071A3D] text-white font-bold text-[13.5px] rounded-[10px] shadow-xs inline-flex items-center gap-2 transition-colors cursor-pointer"
+              disabled={isSubmitting || !dosenId}
+              className="h-[42px] px-5 bg-[#0A2352] hover:bg-[#071A3D] text-white font-bold text-[13.5px] rounded-[10px] shadow-xs inline-flex items-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
             >
               <Check size={16} strokeWidth={2.5} />
-              <span>Tetapkan</span>
+              <span>{isSubmitting ? 'Menyimpan...' : 'Tetapkan'}</span>
             </button>
           </div>
         </form>

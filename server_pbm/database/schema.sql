@@ -224,3 +224,79 @@ CREATE TABLE IF NOT EXISTS anggota_mata_kuliah_setara (
   FOREIGN KEY (group_id) REFERENCES kelompok_mata_kuliah_setara(id) ON DELETE CASCADE,
   FOREIGN KEY (mata_kuliah_id) REFERENCES mata_kuliah(id) ON DELETE SET NULL
 );
+
+CREATE TABLE IF NOT EXISTS program_studi_jurusan (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  jurusan VARCHAR(100) NOT NULL DEFAULT 'Teknik Informatika',
+  kode VARCHAR(20) NOT NULL,
+  nama VARCHAR(150) NOT NULL,
+  kps VARCHAR(150) NOT NULL DEFAULT 'Belum ditetapkan',
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uniq_jurusan_prodi_kode (jurusan, kode)
+);
+
+CREATE TABLE IF NOT EXISTS pemetaan_dosen_wali (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  jurusan VARCHAR(100) NOT NULL DEFAULT 'Teknik Informatika',
+  academic_year VARCHAR(20) NOT NULL DEFAULT '2026/2027',
+  prodi VARCHAR(150) NOT NULL,
+  prodi_code VARCHAR(20) NOT NULL,
+  angkatan VARCHAR(10) NOT NULL,
+  kelas VARCHAR(30) NOT NULL,
+  lecturer_user_id INT NOT NULL,
+  finished_2026 TINYINT(1) NOT NULL DEFAULT 0,
+  updated_by INT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uniq_wali_class (jurusan, academic_year, prodi_code, angkatan, kelas),
+  FOREIGN KEY (lecturer_user_id) REFERENCES pengguna(id) ON DELETE CASCADE,
+  FOREIGN KEY (updated_by) REFERENCES pengguna(id) ON DELETE SET NULL
+);
+
+CREATE TABLE IF NOT EXISTS distribusi_periode_status (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  jurusan VARCHAR(100) NOT NULL DEFAULT 'Teknik Informatika',
+  academic_year VARCHAR(20) NOT NULL,
+  semester ENUM('Ganjil', 'Genap') NOT NULL,
+  current_step TINYINT NOT NULL DEFAULT 1,
+  status ENUM('Draf', 'Diajukan', 'Rapat', 'Ditetapkan') NOT NULL DEFAULT 'Draf',
+  updated_by INT NULL,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uniq_distribusi_periode (jurusan, academic_year, semester),
+  FOREIGN KEY (updated_by) REFERENCES pengguna(id) ON DELETE SET NULL
+);
+
+CREATE TABLE IF NOT EXISTS distribusi_koordinator (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  course_id INT NOT NULL,
+  academic_year VARCHAR(20) NOT NULL,
+  semester ENUM('Ganjil', 'Genap') NOT NULL,
+  lecturer_user_id INT NULL,
+  lecturer_code VARCHAR(20) NULL,
+  updated_by INT NULL,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uniq_koord (course_id, academic_year, semester),
+  FOREIGN KEY (course_id) REFERENCES mata_kuliah(id) ON DELETE CASCADE,
+  FOREIGN KEY (lecturer_user_id) REFERENCES pengguna(id) ON DELETE SET NULL,
+  FOREIGN KEY (updated_by) REFERENCES pengguna(id) ON DELETE SET NULL
+);
+
+CREATE TABLE IF NOT EXISTS distribusi_beban_slot (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  course_id INT NOT NULL,
+  academic_year VARCHAR(20) NOT NULL,
+  semester ENUM('Ganjil', 'Genap') NOT NULL,
+  class_key VARCHAR(20) NOT NULL,
+  slot_type ENUM('teori', 'praktik') NOT NULL,
+  lecturer_user_id INT NULL,
+  lecturer_code VARCHAR(20) NULL,
+  room_id INT NULL,
+  updated_by INT NULL,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uniq_slot (course_id, academic_year, semester, class_key, slot_type),
+  FOREIGN KEY (course_id) REFERENCES mata_kuliah(id) ON DELETE CASCADE,
+  FOREIGN KEY (lecturer_user_id) REFERENCES pengguna(id) ON DELETE SET NULL,
+  FOREIGN KEY (room_id) REFERENCES sarana_prasarana(id) ON DELETE SET NULL,
+  FOREIGN KEY (updated_by) REFERENCES pengguna(id) ON DELETE SET NULL
+);

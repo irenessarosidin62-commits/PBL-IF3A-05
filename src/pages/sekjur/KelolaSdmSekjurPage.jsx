@@ -17,58 +17,13 @@ import {
   fetchSekjurTuUsers,
   fetchSekjurTuCandidates,
   createSekjurTuUser,
-  toggleSekjurTuStatus
+  toggleSekjurTuStatus,
+  fetchSekjurProdiList,
+  createSekjurProdi,
+  updateSekjurProdiKps,
+  importSekjurProdiList
 } from '../../services/sekjurService';
-import { extractJurusanFromUnit, getProdiByJurusan } from '../../constants/competencyConstants';
-import { TI_ALL_LECTURERS, TI_KPS_LIST } from '../../constants/tiUsersCatalog';
-import { MB_KPS_LIST } from '../../constants/mbUsersCatalog';
-import { TM_KPS_LIST } from '../../constants/tmUsersCatalog';
-import { TE_KPS_LIST } from '../../constants/teUsersCatalog';
-
-const PRESET_DOSEN_KPS = TI_ALL_LECTURERS.map((u) => u.name);
-
-const PRODI_CODE_MAP = {
-  'D3 Teknik Informatika': 'IF',
-  'D4 Teknologi Rekayasa Multimedia': 'TRM',
-  'D3 Teknologi Geomatika': 'GM',
-  'D4 Animasi': 'AN',
-  'D4 Rekayasa Keamanan Siber': 'RKS',
-  'D4 Teknologi Rekayasa Perangkat Lunak': 'TRPL',
-  'D4 Teknologi Permainan': 'TP',
-  'S2 Teknik Komputer': 'TKO',
-};
-
-const KPS_BY_JURUSAN = {
-  'Teknik Informatika': TI_KPS_LIST,
-  'Manajemen Bisnis': MB_KPS_LIST,
-  'Teknik Mesin': TM_KPS_LIST,
-  'Teknik Elektro': TE_KPS_LIST,
-};
-
-const buildInitialProdiList = (jurusan) => {
-  const prodis = getProdiByJurusan(jurusan);
-  const kpsList = KPS_BY_JURUSAN[jurusan] || [];
-  return prodis.map((prodiName, idx) => {
-    const matchedKps = kpsList.find(
-      (k) => String(k.prodi || '').toLowerCase() === prodiName.toLowerCase()
-    );
-    const derivedCode =
-      PRODI_CODE_MAP[prodiName] ||
-      prodiName
-        .replace(/^(D2|D3|D4|S2)\s+/i, '')
-        .split(/\s+/)
-        .map((w) => w[0] || '')
-        .join('')
-        .toUpperCase()
-        .slice(0, 4);
-    return {
-      id: idx + 1,
-      kode: derivedCode,
-      nama: prodiName,
-      kps: matchedKps?.name || 'Belum ditetapkan',
-    };
-  });
-};
+import { extractJurusanFromUnit } from '../../constants/competencyConstants';
 
 const KelolaSdmSekjurPage = () => {
   const { user } = useAuth();
@@ -81,7 +36,10 @@ const KelolaSdmSekjurPage = () => {
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [activeMenu, setActiveMenu] = useState('sdm');
 
-  const [prodiList, setProdiList] = useState(() => buildInitialProdiList(userJurusan));
+  const [prodiList, setProdiList] = useState([]);
+  const [kpsCandidates, setKpsCandidates] = useState([]);
+  const [isLoadingProdi, setIsLoadingProdi] = useState(true);
+  const [isSavingKps, setIsSavingKps] = useState(false);
 
   // Inline KPS editing state
   const [editingKpsProdiId, setEditingKpsProdiId] = useState(null);
@@ -110,44 +68,57 @@ const KelolaSdmSekjurPage = () => {
 
   useEffect(() => {
     let cancelled = false;
-    const loadTuUsers = async () => {
+    const loadSdmData = async () => {
       try {
-        const [usersData, candidatesData] = await Promise.all([
+        const [usersResult, candidatesResult, prodiResult] = await Promise.allSettled([
           fetchSekjurTuUsers(),
-          fetchSekjurTuCandidates().catch(() => ({ candidates: [] }))
+          fetchSekjurTuCandidates(),
+          fetchSekjurProdiList()
         ]);
         if (cancelled) return;
-        setTuJurusan(usersData.jurusan || userJurusan);
-        setTuUsers(usersData.tuUsers || []);
-        setTuCandidates(candidatesData.candidates || []);
-        setTuError('');
-      } catch (err) {
-        if (cancelled) return;
-        setTuError(
-          err.message || 'Gagal memuat daftar pengguna TU dari database.'
-        );
+
+        if (usersResult.status === 'fulfilled') {
+          setTuJurusan(usersResult.value.jurusan || userJurusan);
+          setTuUsers(usersResult.value.tuUsers || []);
+          setTuError('');
+        } else {
+          setTuError(
+            usersResult.reason?.message ||
+              'Gagal memuat daftar pengguna TU dari database.'
+          );
+        }
+
+        if (candidatesResult.status === 'fulfilled') {
+          setTuCandidates(candidatesResult.value.candidates || []);
+        }
+
+        if (prodiResult.status === 'fulfilled') {
+          setProdiList(prodiResult.value.prodiList || []);
+          setKpsCandidates(prodiResult.value.kpsCandidates || []);
+        }
       } finally {
         if (!cancelled) {
           setIsLoadingTu(false);
+          setIsLoadingProdi(false);
         }
       }
     };
 
-    loadTuUsers();
+    loadSdmData();
     return () => {
       cancelled = true;
     };
   }, [userJurusan]);
 
   const kpsOptions = useMemo(() => {
-    const set = new Set(PRESET_DOSEN_KPS);
+    const set = new Set(kpsCandidates);
     prodiList.forEach((item) => {
       if (item.kps && item.kps !== 'Belum ditetapkan') {
         set.add(item.kps);
       }
     });
     return Array.from(set);
-  }, [prodiList]);
+  }, [kpsCandidates, prodiList]);
 
   // Summary KPI counts
   const assignedKpsCount = useMemo(
@@ -173,16 +144,15 @@ const KelolaSdmSekjurPage = () => {
     [tuUsers, tuJurusan]
   );
 
-  // Prodi & KPS handlers
-  const handleAddProdi = (newProdi) => {
-    setProdiList((prev) => [
-      ...prev,
-      {
-        id: Date.now(),
-        ...newProdi
-      }
-    ]);
-    showToast(`Program studi "${newProdi.nama}" berhasil ditambahkan!`);
+  // Prodi & KPS handlers (MySQL-backed)
+  const handleAddProdi = async (newProdi) => {
+    try {
+      const res = await createSekjurProdi(newProdi);
+      setProdiList(res.prodiList || []);
+      showToast(res.message || `Program studi "${newProdi.nama}" berhasil ditambahkan!`);
+    } catch (err) {
+      showToast(err?.message || 'Gagal menambahkan program studi.', 'error');
+    }
   };
 
   const handleStartEditKps = (item) => {
@@ -190,21 +160,25 @@ const KelolaSdmSekjurPage = () => {
     setDraftKpsValue(item.kps || kpsOptions[0] || '');
   };
 
-  const handleSaveInlineKps = (prodiId) => {
+  const handleSaveInlineKps = async (prodiId) => {
     const clean = draftKpsValue.trim();
     if (!clean) {
       showToast('Silakan pilih KPS terlebih dahulu.', 'error');
       return;
     }
 
-    setProdiList((prev) =>
-      prev.map((item) =>
-        item.id === prodiId ? { ...item, kps: clean } : item
-      )
-    );
-    setEditingKpsProdiId(null);
-    setDraftKpsValue('');
-    showToast('Ketua Program Studi (KPS) berhasil diperbarui!');
+    setIsSavingKps(true);
+    try {
+      const res = await updateSekjurProdiKps(prodiId, clean);
+      setProdiList(res.prodiList || []);
+      setEditingKpsProdiId(null);
+      setDraftKpsValue('');
+      showToast(res.message || 'Ketua Program Studi (KPS) berhasil diperbarui!');
+    } catch (err) {
+      showToast(err?.message || 'Gagal memperbarui KPS.', 'error');
+    } finally {
+      setIsSavingKps(false);
+    }
   };
 
   // TU Jurusan handlers
@@ -260,18 +234,15 @@ const KelolaSdmSekjurPage = () => {
     }
   };
 
-  const handleConfirmImport = ({ prodiItems = [] }) => {
-    const baseId = Date.now();
-
+  const handleConfirmImport = async ({ prodiItems = [] }) => {
     if (prodiItems.length > 0) {
-      setProdiList((prev) => [
-        ...prev,
-        ...prodiItems.map((item, idx) => ({
-          id: baseId + idx,
-          ...item
-        }))
-      ]);
-      showToast(`Berhasil mengimpor ${prodiItems.length} data Prodi & KPS!`);
+      try {
+        const res = await importSekjurProdiList(prodiItems);
+        setProdiList(res.prodiList || []);
+        showToast(res.message || `Berhasil mengimpor ${prodiItems.length} data Prodi & KPS!`);
+      } catch (err) {
+        showToast(err?.message || 'Gagal mengimpor data Prodi & KPS.', 'error');
+      }
     } else {
       showToast(
         'Akun TU dikelola melalui Admin dan dipilih pada bagian Tenaga Administrasi (TU) Jurusan.',
@@ -399,7 +370,16 @@ const KelolaSdmSekjurPage = () => {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#E2E8F0]">
-                      {prodiList.length > 0 ? (
+                      {isLoadingProdi ? (
+                        <tr>
+                          <td
+                            colSpan={4}
+                            className="py-10 px-4 text-center text-[#51607A] text-[13.5px]"
+                          >
+                            Memuat data Program Studi dan KPS...
+                          </td>
+                        </tr>
+                      ) : prodiList.length > 0 ? (
                         prodiList.map((item) => {
                           const isEditing = editingKpsProdiId === item.id;
                           return (
@@ -441,10 +421,11 @@ const KelolaSdmSekjurPage = () => {
                                 {isEditing ? (
                                   <button
                                     type="button"
+                                    disabled={isSavingKps}
                                     onClick={() => handleSaveInlineKps(item.id)}
-                                    className="h-[34px] px-4 bg-[#0A2352] hover:bg-[#071A3D] text-white font-bold text-[12.5px] rounded-[8px] transition-colors cursor-pointer"
+                                    className="h-[34px] px-4 bg-[#0A2352] hover:bg-[#071A3D] text-white font-bold text-[12.5px] rounded-[8px] transition-colors cursor-pointer disabled:opacity-50"
                                   >
-                                    Simpan
+                                    {isSavingKps ? 'Menyimpan...' : 'Simpan'}
                                   </button>
                                 ) : (
                                   <button

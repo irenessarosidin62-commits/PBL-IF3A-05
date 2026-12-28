@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Loader2 } from 'lucide-react';
-import * as XLSX from 'xlsx';
 import SekjurNavbar from '../../components/sekjur/SekjurNavbar';
 import SekjurSidebar from '../../components/sekjur/SekjurSidebar';
 import SekjurSelectDropdown from '../../components/sekjur/SekjurSelectDropdown';
@@ -20,64 +19,9 @@ import {
 import {
   ADVISOR_COLUMNS,
   fetchCompetencyRecap,
-  calculateAverage
+  calculateAverage,
+  exportRecapToExcel
 } from '../../services/competencyService';
-import { LECTURER_DIRECTORY } from '../../components/sekjur/distribusiBebanUtils';
-
-// Ubah nama dosen dari API menjadi kode dosen (jika API belum menyertakan field kode)
-const stripAcademicTitles = (fullName = '') =>
-  String(fullName)
-    .replace(/\b(Dr\.?|Ir\.?|Prof\.?|S\.T\.?|S\.S\.T\.?|S\.Kom\.?|S\.Si\.?|S\.Pd\.?|M\.Kom\.?|M\.Sc\.?|M\.T\.?|M\.Eng\.?|M\.Pd\.?|M\.Si\.?|M\.Ed\.?)\b/gi, '')
-    .replace(/[.,]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-
-const resolveLecturerCode = (row) => {
-  if (!row) return '-';
-  const directCode = row.code || row.kode || row.inisial;
-  if (directCode && String(directCode).trim()) {
-    return String(directCode).trim().toUpperCase();
-  }
-
-  const rawName = String(row.name || '').trim();
-  if (!rawName) return '-';
-
-  const cleanedInput = stripAcademicTitles(rawName).toLowerCase();
-  const matched = LECTURER_DIRECTORY.find((item) => {
-    const cleanedDir = stripAcademicTitles(item.name).toLowerCase();
-    return (
-      cleanedDir === cleanedInput ||
-      cleanedDir.startsWith(cleanedInput) ||
-      cleanedInput.startsWith(cleanedDir)
-    );
-  });
-  if (matched) return matched.code;
-
-  const words = stripAcademicTitles(rawName).split(' ').filter(Boolean);
-  if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
-  return `${words[0][0] || ''}${words[1][0] || ''}`.toUpperCase();
-};
-
-// Cek apakah dosen wali merupakan dosen tidak tetap / industri
-const isNonPermanentAdvisor = (row) => {
-  if (!row) return false;
-  if (row.isPermanent === false || row.wajibWali === false) return true;
-  if (
-    row.status === 'Tidak mengisi' ||
-    row.status === 'Tidak wajib'
-  ) {
-    return true;
-  }
-  const typeText = String(
-    row.employmentType || row.statusDosen || row.kategoriDosen || row.type || ''
-  ).toLowerCase();
-  return (
-    typeText.includes('tidak tetap') ||
-    typeText.includes('industri') ||
-    typeText.includes('praktisi') ||
-    typeText.includes('luar biasa')
-  );
-};
 
 // Pewarnaan nilai Dosen Pengajar (skala 0-8) sama dengan halaman TU
 const getTeacherScoreColor = (score) => {
@@ -189,7 +133,7 @@ const RekapKompetensiSekjurPage = () => {
     };
   }, [userJurusan, prodi, academicYear, semester, curriculum]);
 
-  // Ekspor Excel menggunakan kode dosen sesuai tab & filter aktif
+  // Ekspor Excel sama dengan halaman Rekap Kompetensi TU
   const handleExport = () => {
     try {
       const activeRows =
@@ -203,67 +147,16 @@ const RekapKompetensiSekjurPage = () => {
         return;
       }
 
-      let exportData = [];
-      if (activeTab === 'Dosen pengajar') {
-        exportData = teacherRecap.map((d, index) => {
-          const avg = calculateAverage(d.scores);
-          const row = {
-            No: index + 1,
-            Dosen: resolveLecturerCode(d)
-          };
-          teacherCourses.forEach((c) => {
-            row[c] = d.scores && d.scores[c] !== undefined ? d.scores[c] : '-';
-          });
-          row['Rata-rata'] = avg;
-          row['Status'] =
-            d.status === RECAP_STATUS.FILLED
-              ? RECAP_STATUS.FILLED
-              : RECAP_STATUS.NOT_FILLED;
-          return row;
-        });
-      } else {
-        exportData = advisorRecap.map((d, index) => {
-          const nonPermanent = isNonPermanentAdvisor(d);
-          const avg = nonPermanent ? '-' : calculateAverage(d.scores);
-          const row = {
-            No: index + 1,
-            Dosen: resolveLecturerCode(d)
-          };
-          ADVISOR_COLUMNS.forEach((col) => {
-            row[col.label] =
-              !nonPermanent && d.scores && d.scores[col.key] !== undefined
-                ? d.scores[col.key]
-                : '-';
-          });
-          row['Rata-rata'] = avg;
-          row['Status'] = nonPermanent
-            ? 'Tidak mengisi'
-            : d.status === RECAP_STATUS.FILLED
-              ? RECAP_STATUS.FILLED
-              : RECAP_STATUS.NOT_FILLED;
-          return row;
-        });
-      }
-
-      const ws = XLSX.utils.json_to_sheet(exportData);
-      const wb = XLSX.utils.book_new();
-      const sheetName =
-        activeTab === 'Dosen pengajar'
-          ? 'Rekap Dosen Pengajar'
-          : 'Rekap Dosen Wali';
-      XLSX.utils.book_append_sheet(wb, ws, sheetName);
-
-      const fileName = `rekap_kompetensi_${activeTab
-        .toLowerCase()
-        .replace(/\s+/g, '_')}_${prodi
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '_')}_${curriculum
-        .toLowerCase()
-        .replace(/\s+/g, '_')}_${academicYear.replace(
-        '/',
-        '-'
-      )}_${semester.toLowerCase()}.xlsx`;
-      XLSX.writeFile(wb, fileName);
+      exportRecapToExcel({
+        role: activeTab,
+        prodi,
+        academicYear,
+        semester,
+        curriculum,
+        courses: teacherCourses,
+        teacherRecap,
+        advisorRecap
+      });
 
       showToast(`Rekap kompetensi (${activeTab}) berhasil diekspor ke Excel.`);
     } catch {
@@ -462,7 +355,6 @@ const RekapKompetensiSekjurPage = () => {
                           teacherRecap.map((row, index) => {
                             const avg = calculateAverage(row.scores);
                             const isFilled = row.status === RECAP_STATUS.FILLED;
-                            const lecturerCode = resolveLecturerCode(row);
 
                             return (
                               <tr
@@ -473,13 +365,13 @@ const RekapKompetensiSekjurPage = () => {
                                   {index + 1}
                                 </td>
 
-                                <td className="py-3.5 px-3 xl:px-4 whitespace-nowrap">
-                                  <span
-                                    title={row.name || lecturerCode}
-                                    className="text-[13.5px] font-bold text-ink leading-tight"
-                                  >
-                                    {lecturerCode}
-                                  </span>
+                                <td className="py-3.5 px-3 xl:px-4">
+                                  <div className="text-[13.5px] font-bold text-ink leading-snug">
+                                    {row.name}
+                                  </div>
+                                  <div className="text-[12px] text-slate font-medium mt-0.5">
+                                    {row.nip}
+                                  </div>
                                 </td>
 
                                 {teacherCourses.map((course) => {
@@ -574,14 +466,8 @@ const RekapKompetensiSekjurPage = () => {
                           </tr>
                         ) : (
                           advisorRecap.map((row, index) => {
-                            const nonPermanent = isNonPermanentAdvisor(row);
-                            const avg = nonPermanent
-                              ? '-'
-                              : calculateAverage(row.scores);
-                            const isFilled =
-                              !nonPermanent &&
-                              row.status === RECAP_STATUS.FILLED;
-                            const lecturerCode = resolveLecturerCode(row);
+                            const avg = calculateAverage(row.scores);
+                            const isFilled = row.status === RECAP_STATUS.FILLED;
 
                             return (
                               <tr
@@ -592,18 +478,17 @@ const RekapKompetensiSekjurPage = () => {
                                   {index + 1}
                                 </td>
 
-                                <td className="py-3.5 px-3 xl:px-4 whitespace-nowrap">
-                                  <span
-                                    title={row.name || lecturerCode}
-                                    className="text-[13.5px] font-bold text-ink leading-tight"
-                                  >
-                                    {lecturerCode}
-                                  </span>
+                                <td className="py-3.5 px-3 xl:px-4">
+                                  <div className="text-[13.5px] font-bold text-ink leading-snug">
+                                    {row.name}
+                                  </div>
+                                  <div className="text-[12px] text-slate font-medium mt-0.5">
+                                    {row.nip}
+                                  </div>
                                 </td>
 
                                 {ADVISOR_COLUMNS.map((col) => {
                                   const val =
-                                    !nonPermanent &&
                                     row.scores &&
                                     row.scores[col.key] !== undefined
                                       ? row.scores[col.key]
@@ -625,11 +510,7 @@ const RekapKompetensiSekjurPage = () => {
                                 </td>
 
                                 <td className="py-3.5 px-3 xl:px-4 text-center whitespace-nowrap">
-                                  {nonPermanent ? (
-                                    <span className="inline-flex px-2.5 py-1 bg-slate/10 text-slate text-[12px] font-semibold rounded-full">
-                                      Tidak mengisi
-                                    </span>
-                                  ) : isFilled ? (
+                                  {isFilled ? (
                                     <span className="inline-flex px-2.5 py-1 bg-success-bg text-success-text text-[12px] font-semibold rounded-full">
                                       Terisi
                                     </span>

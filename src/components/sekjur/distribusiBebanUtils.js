@@ -1,9 +1,18 @@
 import * as XLSX from 'xlsx';
-import { TI_COURSES_BY_PRODI, TI_PRODIS } from '../../constants/tiCoursesCatalog';
+import { TI_COURSES_BY_PRODI, TI_PRODIS } from '../../constants/tiCoursesCatalog.js';
 
 export const CLASS_KEYS = ['A', 'B', 'C', 'D', 'E', 'Batamindo'];
+export const ROOM_CLASS_KEYS = ['A', 'B', 'C', 'D', 'E'];
 export const REGULAR_CLASS_KEYS = ['A', 'B', 'C', 'D'];
 export const STORAGE_KEY_DISTRIBUSI = 'siap_pbm_distribusi_beban_v3';
+
+export const isClassroomCategory = (category = '') =>
+  String(category).trim().toLowerCase().includes('ruang kelas');
+
+export const isLabOrWorkspaceCategory = (category = '') => {
+  const c = String(category).trim().toLowerCase();
+  return c.includes('lab') || c.includes('workspace');
+};
 
 export const getClassDisplayLabel = (clsKey) => {
   if (clsKey === 'Batamindo') return 'Kelas Batamindo';
@@ -705,20 +714,32 @@ export const hasAnyAssignedInClass = (course, clsData) => {
   );
 };
 
-export const calculateLecturerLoadRecap = (courses = []) => {
+export const calculateLecturerLoadRecap = (
+  courses = [],
+  lecturerDirectory = LECTURER_DIRECTORY
+) => {
+  const nameMap = {
+    ...LECTURER_NAME_MAP,
+    ...Object.fromEntries(lecturerDirectory.map((l) => [l.code, l.name]))
+  };
   const map = new Map();
 
   const ensureEntry = (code) => {
     if (!map.has(code)) {
       map.set(code, {
         code,
-        name: LECTURER_NAME_MAP[code] || code,
+        name: nameMap[code] || code,
+        courseNames: new Set(),
         courseIds: new Set(),
+        classKeys: new Set(),
         teoriSlots: 0,
         praktikSlots: 0,
+        teoriHours: 0,
+        praktikHours: 0,
         sksTeori: 0,
         sksPraktikum: 0,
-        totalSks: 0
+        totalSks: 0,
+        totalJam: 0
       });
     }
     return map.get(code);
@@ -728,6 +749,8 @@ export const calculateLecturerLoadRecap = (courses = []) => {
     const { hasTeori, hasPraktik } = getCourseSlotConfig(course);
     const teoriWeight = Number(course.sksTeori || 0);
     const praktikWeight = Number(course.sksPraktikum || 0);
+    const teoriHoursPerClass = getCourseTotalTeoriJam(course);
+    const praktikHoursPerClass = Number(course.praktikJam || 0);
 
     CLASS_KEYS.forEach((cls) => {
       const clsData = course.classes?.[cls];
@@ -736,17 +759,25 @@ export const calculateLecturerLoadRecap = (courses = []) => {
       if (hasTeori && clsData.teori) {
         const entry = ensureEntry(clsData.teori);
         entry.courseIds.add(course.id);
+        entry.courseNames.add(course.name);
+        entry.classKeys.add(`${course.id}-${cls}`);
         entry.teoriSlots += 1;
+        entry.teoriHours += teoriHoursPerClass;
         entry.sksTeori += teoriWeight;
         entry.totalSks += teoriWeight;
+        entry.totalJam += teoriHoursPerClass;
       }
 
       if (hasPraktik && clsData.praktik) {
         const entry = ensureEntry(clsData.praktik);
         entry.courseIds.add(course.id);
+        entry.courseNames.add(course.name);
+        entry.classKeys.add(`${course.id}-${cls}`);
         entry.praktikSlots += 1;
+        entry.praktikHours += praktikHoursPerClass;
         entry.sksPraktikum += praktikWeight;
         entry.totalSks += praktikWeight;
+        entry.totalJam += praktikHoursPerClass;
       }
     });
   });
@@ -756,11 +787,16 @@ export const calculateLecturerLoadRecap = (courses = []) => {
       code: item.code,
       name: item.name,
       courseCount: item.courseIds.size,
+      courseNames: Array.from(item.courseNames),
+      classCount: item.classKeys.size,
       teoriSlots: item.teoriSlots,
       praktikSlots: item.praktikSlots,
+      teoriHours: item.teoriHours,
+      praktikHours: item.praktikHours,
       sksTeori: item.sksTeori,
       sksPraktikum: item.sksPraktikum,
-      totalSks: item.totalSks
+      totalSks: item.totalSks,
+      totalJam: item.totalJam
     }))
     .sort((a, b) => b.totalSks - a.totalSks || a.code.localeCompare(b.code));
 };
@@ -768,8 +804,122 @@ export const calculateLecturerLoadRecap = (courses = []) => {
 export const exportDistribusiBebanToExcel = (
   courses = [],
   lecturerRecap = [],
-  { selectedProdi, selectedTahun }
+  { selectedProdi, selectedTahun, activeTab = 'classes', rooms = [] } = {}
 ) => {
+  const safeProdi = String(selectedProdi || 'Semua_Prodi').replace(/\s+/g, '_');
+  const safeTahun = String(selectedTahun || '2026-2027').replace('/', '-');
+  const wb = XLSX.utils.book_new();
+
+  if (activeTab === 'rooms') {
+    const roomById = new Map(rooms.map((r) => [Number(r.id), r]));
+    const roomLabel = (roomId) => {
+      if (!roomId) return '-';
+      const r = roomById.get(Number(roomId));
+      return r ? `${r.code} (${r.capacity} orang)` : '-';
+    };
+
+    const roomHeaders = [
+      'No',
+      'Kode Mata Kuliah',
+      'Nama Mata Kuliah',
+      'Total SKS',
+      'Teori (Jam)',
+      'Praktik (Jam)',
+      'Total Jam',
+      'Koordinator',
+      'Kelas A - Ruang Teori',
+      'Kelas A - Ruang Praktikum',
+      'Kelas B - Ruang Teori',
+      'Kelas B - Ruang Praktikum',
+      'Kelas C - Ruang Teori',
+      'Kelas C - Ruang Praktikum',
+      'Kelas D - Ruang Teori',
+      'Kelas D - Ruang Praktikum',
+      'Kelas E - Ruang Teori',
+      'Kelas E - Ruang Praktikum'
+    ];
+
+    const roomRows = courses.map((c, idx) => {
+      const { hasTeori, hasPraktik } = getCourseSlotConfig(c);
+      const cells = [];
+      ROOM_CLASS_KEYS.forEach((cls) => {
+        const slot = c.classes?.[cls] || {};
+        cells.push(hasTeori ? roomLabel(slot.teoriRoomId) : 'Tidak ada');
+        cells.push(hasPraktik ? roomLabel(slot.praktikRoomId) : 'Tidak ada');
+      });
+      return [
+        idx + 1,
+        c.code,
+        c.name,
+        c.sks,
+        getCourseTotalTeoriJam(c),
+        Number(c.praktikJam || 0),
+        getCourseTotalJam(c),
+        c.koord || 'Belum ditetapkan',
+        ...cells
+      ];
+    });
+
+    const wsRooms = XLSX.utils.aoa_to_sheet([roomHeaders, ...roomRows]);
+    wsRooms['!cols'] = [
+      { wch: 6 },
+      { wch: 16 },
+      { wch: 34 },
+      { wch: 10 },
+      { wch: 12 },
+      { wch: 13 },
+      { wch: 10 },
+      { wch: 16 },
+      ...Array(10).fill({ wch: 22 })
+    ];
+    XLSX.utils.book_append_sheet(wb, wsRooms, 'Ruang per Mata Kuliah');
+    XLSX.writeFile(wb, `Ruang_Perkuliahan_${safeProdi}_${safeTahun}.xlsx`);
+    return;
+  }
+
+  const recapHeaders = [
+    'No',
+    'Kode',
+    'Nama Dosen',
+    'Mata Kuliah Diampu',
+    'Jumlah Kelas',
+    'Total Jam Teori',
+    'Total Jam Praktikum',
+    'Total SKS',
+    'Total Jam Mengajar'
+  ];
+  const recapRows = lecturerRecap.map((l, idx) => [
+    idx + 1,
+    l.code,
+    l.name,
+    Array.isArray(l.courseNames) && l.courseNames.length > 0
+      ? l.courseNames.join(', ')
+      : `${l.courseCount} MK`,
+    l.classCount ?? l.teoriSlots + l.praktikSlots,
+    `${l.teoriHours ?? l.sksTeori} jam (${l.sksTeori} SKS)`,
+    `${l.praktikHours ?? l.sksPraktikum * 2} jam (${l.sksPraktikum} SKS)`,
+    l.totalSks,
+    `${l.totalJam ?? l.totalSks} jam`
+  ]);
+  const wsRecap = XLSX.utils.aoa_to_sheet([recapHeaders, ...recapRows]);
+  wsRecap['!cols'] = [
+    { wch: 6 },
+    { wch: 10 },
+    { wch: 34 },
+    { wch: 42 },
+    { wch: 14 },
+    { wch: 20 },
+    { wch: 22 },
+    { wch: 12 },
+    { wch: 18 }
+  ];
+
+  if (activeTab === 'recap') {
+    XLSX.utils.book_append_sheet(wb, wsRecap, 'Rekap Beban Dosen');
+    XLSX.writeFile(wb, `Rekap_Beban_Dosen_${safeProdi}_${safeTahun}.xlsx`);
+    return;
+  }
+
   const headers = [
     'No',
     'Semester',
@@ -842,47 +992,9 @@ export const exportDistribusiBebanToExcel = (
     ...Array(12).fill({ wch: 18 })
   ];
 
-  const recapHeaders = [
-    'No',
-    'Kode',
-    'Nama Dosen',
-    'Jumlah MK',
-    'Slot Teori',
-    'Slot Praktikum',
-    'SKS Teori',
-    'SKS Praktikum',
-    'Total SKS'
-  ];
-  const recapRows = lecturerRecap.map((l, idx) => [
-    idx + 1,
-    l.code,
-    l.name,
-    l.courseCount,
-    l.teoriSlots,
-    l.praktikSlots,
-    l.sksTeori,
-    l.sksPraktikum,
-    l.totalSks
-  ]);
-  const wsRecap = XLSX.utils.aoa_to_sheet([recapHeaders, ...recapRows]);
-  wsRecap['!cols'] = [
-    { wch: 6 },
-    { wch: 10 },
-    { wch: 36 },
-    { wch: 12 },
-    { wch: 12 },
-    { wch: 14 },
-    { wch: 12 },
-    { wch: 14 },
-    { wch: 12 }
-  ];
-
-  const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, wsMain, 'Distribusi Beban');
   XLSX.utils.book_append_sheet(wb, wsRecap, 'Rekap Beban Dosen');
 
-  const safeProdi = String(selectedProdi || 'Semua_Prodi').replace(/\s+/g, '_');
-  const safeTahun = String(selectedTahun || '2026-2027').replace('/', '-');
   XLSX.writeFile(wb, `Distribusi_Beban_Pengajar_${safeProdi}_${safeTahun}.xlsx`);
 };
 
@@ -951,7 +1063,10 @@ const EMPTY_CELL_MARKERS = new Set([
   'null'
 ]);
 
-const resolveLecturerCodeInput = (rawValue) => {
+const resolveLecturerCodeInput = (
+  rawValue,
+  lecturerDirectory = LECTURER_DIRECTORY
+) => {
   if (rawValue === undefined || rawValue === null) {
     return { empty: true, code: null };
   }
@@ -967,10 +1082,10 @@ const resolveLecturerCodeInput = (rawValue) => {
   }
 
   const upper = trimmed.toUpperCase();
-  const byCode = LECTURER_DIRECTORY.find((l) => l.code === upper);
+  const byCode = lecturerDirectory.find((l) => l.code === upper);
   if (byCode) return { empty: false, code: byCode.code };
 
-  const byName = LECTURER_DIRECTORY.find(
+  const byName = lecturerDirectory.find(
     (l) => l.name.toLowerCase() === trimmed.toLowerCase()
   );
   if (byName) return { empty: false, code: byName.code };
@@ -997,7 +1112,11 @@ const parseSlotColumnHeader = (headerText = '') => {
   return { classKey, slotType };
 };
 
-export const parseDistribusiExcelFile = (file, existingCourses = []) =>
+export const parseDistribusiExcelFile = (
+  file,
+  existingCourses = [],
+  lecturerDirectory = LECTURER_DIRECTORY
+) =>
   new Promise((resolve) => {
     if (!file) {
       resolve({
@@ -1190,7 +1309,7 @@ export const parseDistribusiExcelFile = (file, existingCourses = []) =>
 
           // Validate Koordinator
           if (koordIdx !== -1) {
-            const kRes = resolveLecturerCodeInput(row[koordIdx]);
+            const kRes = resolveLecturerCodeInput(row[koordIdx], lecturerDirectory);
             if (kRes.error) {
               errors.push({
                 row: rowNum,
@@ -1213,7 +1332,7 @@ export const parseDistribusiExcelFile = (file, existingCourses = []) =>
 
           // Validate each class slot column
           for (const col of slotColumns) {
-            const sRes = resolveLecturerCodeInput(row[col.idx]);
+            const sRes = resolveLecturerCodeInput(row[col.idx], lecturerDirectory);
             if (sRes.error) {
               errors.push({
                 row: rowNum,

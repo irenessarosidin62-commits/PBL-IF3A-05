@@ -18,6 +18,7 @@ const DistribusiImportDialog = ({
   onClose,
   courses = [],
   templateCourses = [],
+  lecturers,
   onConfirmImport
 }) => {
   const [step, setStep] = useState('select'); // 'select' | 'preview' | 'error'
@@ -67,7 +68,7 @@ const DistribusiImportDialog = ({
   const handlePreview = async () => {
     if (!selectedFile) return;
     setIsProcessing(true);
-    const result = await parseDistribusiExcelFile(selectedFile, courses);
+    const result = await parseDistribusiExcelFile(selectedFile, courses, lecturers);
     setIsProcessing(false);
 
     if (result.success) {

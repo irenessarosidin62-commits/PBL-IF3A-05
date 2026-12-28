@@ -1,7 +1,10 @@
 const bcrypt = require('bcryptjs');
 const pool = require('../config/db');
+const { getProdisByJurusan } = require('../constants/laboranDefaults');
 
 const VALID_STATUSES = ['Aktif', 'Nonaktif'];
+const VALID_SEMESTERS = ['Ganjil', 'Genap'];
+const VALID_CLASS_KEYS = ['A', 'B', 'C', 'D', 'E', 'Batamindo'];
 const JURUSAN_LIST = [
   'Manajemen Bisnis',
   'Teknik Elektro',
@@ -9,9 +12,166 @@ const JURUSAN_LIST = [
   'Teknik Mesin',
 ];
 
+const PRODI_CODE_BY_NAME = {
+  'D3 Teknik Informatika': 'IF',
+  'Teknik Informatika': 'IF',
+  'D4 Teknologi Rekayasa Perangkat Lunak': 'TRPL',
+  'Teknik Rekayasa Perangkat Lunak': 'TRPL',
+  'D4 Animasi': 'AN',
+  Animasi: 'AN',
+  'D4 Rekayasa Keamanan Siber': 'RKS',
+  'Rekayasa Keamanan Siber': 'RKS',
+  'D4 Teknologi Rekayasa Multimedia': 'TRM',
+  'Teknologi Rekayasa Multimedia': 'TRM',
+  'D3 Teknologi Geomatika': 'GM',
+  'D4 Teknik Geomatika': 'GM',
+  'Teknik Geomatika': 'GM',
+  'D4 Teknologi Permainan': 'TP',
+  'S2 Teknik Komputer': 'TK',
+};
+
+const KNOWN_LECTURER_CODES = {
+  'dwi amalia purnamasari': 'DW',
+  'yeni rokhayati': 'YR',
+  'nadya satya': 'NS',
+  'nadya satya handayani': 'ND',
+  'ahmad hamim thohari': 'HT',
+  'swono sibagariang': 'SS',
+  'sri rahayu': 'SR',
+  'festy winda sari': 'FW',
+  'happy yugo prasetiya': 'HY',
+  'qeysha nadine': 'QN',
+  'bambang sudarsono': 'BS',
+  'nurul hidayati': 'NH',
+  'fitri handayani': 'FH',
+  'gede arya wijaya': 'GA',
+  'kartika sari': 'KS',
+  'lukman hakim': 'LH',
+  'nugroho adi': 'NA',
+};
+
+let ensureSchemaPromise = null;
+const ensureSekjurSchema = async () => {
+  if (!ensureSchemaPromise) {
+    ensureSchemaPromise = (async () => {
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS program_studi_jurusan (
+          id INT AUTO_INCREMENT PRIMARY KEY,
+          jurusan VARCHAR(100) NOT NULL DEFAULT 'Teknik Informatika',
+          kode VARCHAR(20) NOT NULL,
+          nama VARCHAR(150) NOT NULL,
+          kps VARCHAR(150) NOT NULL DEFAULT 'Belum ditetapkan',
+          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+          UNIQUE KEY uniq_jurusan_prodi_kode (jurusan, kode)
+        )
+      `);
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS pemetaan_dosen_wali (
+          id INT AUTO_INCREMENT PRIMARY KEY,
+          jurusan VARCHAR(100) NOT NULL DEFAULT 'Teknik Informatika',
+          academic_year VARCHAR(20) NOT NULL DEFAULT '2026/2027',
+          prodi VARCHAR(150) NOT NULL,
+          prodi_code VARCHAR(20) NOT NULL,
+          angkatan VARCHAR(10) NOT NULL,
+          kelas VARCHAR(30) NOT NULL,
+          lecturer_user_id INT NOT NULL,
+          finished_2026 TINYINT(1) NOT NULL DEFAULT 0,
+          updated_by INT NULL,
+          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+          UNIQUE KEY uniq_wali_class (jurusan, academic_year, prodi_code, angkatan, kelas),
+          FOREIGN KEY (lecturer_user_id) REFERENCES pengguna(id) ON DELETE CASCADE,
+          FOREIGN KEY (updated_by) REFERENCES pengguna(id) ON DELETE SET NULL
+        )
+      `);
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS distribusi_periode_status (
+          id INT AUTO_INCREMENT PRIMARY KEY,
+          jurusan VARCHAR(100) NOT NULL DEFAULT 'Teknik Informatika',
+          academic_year VARCHAR(20) NOT NULL,
+          semester ENUM('Ganjil', 'Genap') NOT NULL,
+          current_step TINYINT NOT NULL DEFAULT 1,
+          status ENUM('Draf', 'Diajukan', 'Rapat', 'Ditetapkan') NOT NULL DEFAULT 'Draf',
+          updated_by INT NULL,
+          updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+          UNIQUE KEY uniq_distribusi_periode (jurusan, academic_year, semester),
+          FOREIGN KEY (updated_by) REFERENCES pengguna(id) ON DELETE SET NULL
+        )
+      `);
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS distribusi_koordinator (
+          id INT AUTO_INCREMENT PRIMARY KEY,
+          course_id INT NOT NULL,
+          academic_year VARCHAR(20) NOT NULL,
+          semester ENUM('Ganjil', 'Genap') NOT NULL,
+          lecturer_user_id INT NULL,
+          lecturer_code VARCHAR(20) NULL,
+          updated_by INT NULL,
+          updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+          UNIQUE KEY uniq_koord (course_id, academic_year, semester),
+          FOREIGN KEY (course_id) REFERENCES mata_kuliah(id) ON DELETE CASCADE,
+          FOREIGN KEY (lecturer_user_id) REFERENCES pengguna(id) ON DELETE SET NULL,
+          FOREIGN KEY (updated_by) REFERENCES pengguna(id) ON DELETE SET NULL
+        )
+      `);
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS distribusi_beban_slot (
+          id INT AUTO_INCREMENT PRIMARY KEY,
+          course_id INT NOT NULL,
+          academic_year VARCHAR(20) NOT NULL,
+          semester ENUM('Ganjil', 'Genap') NOT NULL,
+          class_key VARCHAR(20) NOT NULL,
+          slot_type ENUM('teori', 'praktik') NOT NULL,
+          lecturer_user_id INT NULL,
+          lecturer_code VARCHAR(20) NULL,
+          room_id INT NULL,
+          updated_by INT NULL,
+          updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+          UNIQUE KEY uniq_slot (course_id, academic_year, semester, class_key, slot_type),
+          FOREIGN KEY (course_id) REFERENCES mata_kuliah(id) ON DELETE CASCADE,
+          FOREIGN KEY (lecturer_user_id) REFERENCES pengguna(id) ON DELETE SET NULL,
+          FOREIGN KEY (room_id) REFERENCES sarana_prasarana(id) ON DELETE SET NULL,
+          FOREIGN KEY (updated_by) REFERENCES pengguna(id) ON DELETE SET NULL
+        )
+      `);
+    })().catch((err) => {
+      ensureSchemaPromise = null;
+      throw err;
+    });
+  }
+  return ensureSchemaPromise;
+};
+
 const inferJurusanFromText = (text = '') => {
   const lower = String(text).toLowerCase();
   return JURUSAN_LIST.find((j) => lower.includes(j.toLowerCase())) || '';
+};
+
+const stripAcademicTitles = (fullName = '') =>
+  String(fullName)
+    .replace(
+      /\b(Dr\.?|Ir\.?|Prof\.?|S\.T\.?|S\.S\.T\.?|S\.Kom\.?|S\.Si\.?|S\.Pd\.?|M\.Kom\.?|M\.Sc\.?|M\.T\.?|M\.Eng\.?|M\.Pd\.?|M\.Si\.?|M\.Ed\.?)\b/gi,
+      ''
+    )
+    .replace(/[.,]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+const deriveProdiCode = (prodiName = '') => {
+  const direct = PRODI_CODE_BY_NAME[prodiName];
+  if (direct) return direct;
+  const matched = Object.keys(PRODI_CODE_BY_NAME).find(
+    (k) => k.toLowerCase() === String(prodiName).trim().toLowerCase()
+  );
+  if (matched) return PRODI_CODE_BY_NAME[matched];
+  return String(prodiName)
+    .replace(/^(D2|D3|D4|S2)\s+/i, '')
+    .split(/\s+/)
+    .map((w) => w[0] || '')
+    .join('')
+    .toUpperCase()
+    .slice(0, 4);
 };
 
 const resolveSekjurJurusan = async (reqUser) => {
@@ -28,6 +188,99 @@ const resolveSekjurJurusan = async (reqUser) => {
     'Teknik Informatika'
   );
 };
+
+const isClassroomCategory = (category = '') =>
+  String(category).trim().toLowerCase().includes('ruang kelas');
+
+const isLabOrWorkspaceCategory = (category = '') => {
+  const c = String(category).trim().toLowerCase();
+  return c.includes('lab') || c.includes('workspace');
+};
+
+const buildUniqueLecturerCode = (name, usedCodes) => {
+  const cleaned = stripAcademicTitles(name).toLowerCase();
+  const known = KNOWN_LECTURER_CODES[cleaned];
+  if (known && !usedCodes.has(known)) {
+    usedCodes.add(known);
+    return known;
+  }
+
+  const words = stripAcademicTitles(name).split(' ').filter(Boolean);
+  let base =
+    words.length >= 2
+      ? `${words[0][0] || ''}${words[1][0] || ''}`.toUpperCase()
+      : (words[0] || 'DS').slice(0, 2).toUpperCase();
+
+  if (!usedCodes.has(base)) {
+    usedCodes.add(base);
+    return base;
+  }
+
+  if (words.length >= 3) {
+    const three = `${words[0][0] || ''}${words[1][0] || ''}${words[2][0] || ''}`.toUpperCase();
+    if (!usedCodes.has(three)) {
+      usedCodes.add(three);
+      return three;
+    }
+  }
+
+  let idx = 2;
+  while (usedCodes.has(`${base}${idx}`)) {
+    idx += 1;
+  }
+  const unique = `${base}${idx}`;
+  usedCodes.add(unique);
+  return unique;
+};
+
+const fetchActiveLecturersForJurusan = async (dbConn, jurusan) => {
+  const [rows] = await dbConn.query(
+    `SELECT id, role, nip, nik, name, email, jurusan, prodi, status
+     FROM pengguna
+     WHERE role IN ('Dosen', 'KPS', 'Kajur', 'Sekjur')
+       AND status = 'Aktif'
+       AND (
+         LOWER(COALESCE(jurusan, '')) = LOWER(?)
+         OR (
+           (jurusan IS NULL OR TRIM(jurusan) = '')
+           AND LOWER(COALESCE(unit, '')) LIKE LOWER(?)
+         )
+       )
+     ORDER BY (role = 'Dosen') DESC, name ASC, id ASC`,
+    [jurusan, `%${jurusan}%`]
+  );
+
+  // Deduplicate people who hold multiple role accounts (same nik/name)
+  const deduped = [];
+  const seenKey = new Set();
+  for (const row of rows) {
+    const cleanName = stripAcademicTitles(row.name).toLowerCase();
+    const identityKey =
+      row.nik && /^\d+$/.test(String(row.nik).trim())
+        ? `nik:${String(row.nik).trim()}`
+        : `name:${cleanName}`;
+    if (seenKey.has(identityKey)) continue;
+    seenKey.add(identityKey);
+    deduped.push(row);
+  }
+
+  const usedCodes = new Set();
+  return deduped
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map((row) => ({
+      id: row.id,
+      code: buildUniqueLecturerCode(row.name, usedCodes),
+      name: row.name,
+      nip: row.nik || row.nip || '',
+      role: row.role,
+      homeProdi: row.prodi || `D3 ${jurusan}`,
+      status: row.status,
+    }));
+};
+
+// ============================================================================
+// 1. TENAGA ADMINISTRASI (TU) JURUSAN
+// ============================================================================
 
 const mapTuUserRow = (row, fallbackJurusan) => ({
   id: row.id,
@@ -60,9 +313,6 @@ const fetchTuUsersByJurusan = async (dbConn, jurusan) => {
   return rows.map((row) => mapTuUserRow(row, jurusan));
 };
 
-/**
- * Returns all Tata Usaha (TU) user accounts belonging to the Sekjur's jurusan.
- */
 const getTuUsers = async (req, res) => {
   try {
     const jurusan = await resolveSekjurJurusan(req.user);
@@ -84,10 +334,6 @@ const getTuUsers = async (req, res) => {
   }
 };
 
-/**
- * Returns Tata Usaha (TU) user accounts created by Admin within the Sekjur's jurusan
- * so Sekjur can select a TU from the same jurusan (with NIP/NIK and email).
- */
 const getTuCandidates = async (req, res) => {
   try {
     const jurusan = await resolveSekjurJurusan(req.user);
@@ -107,12 +353,9 @@ const getTuCandidates = async (req, res) => {
   }
 };
 
-/**
- * Assigns an existing Admin-created Tata Usaha (TU) user account (by userId)
- * to the Sekjur's jurusan, or falls back to inserting if direct payload is sent.
- */
 const createTuUser = async (req, res) => {
-  const { userId, name, nipNik, username, email, status, password } = req.body || {};
+  const { userId, name, nipNik, username, email, status, password } =
+    req.body || {};
   const normalizedStatus = VALID_STATUSES.includes(status) ? status : 'Aktif';
 
   if (userId !== undefined && userId !== null && String(userId).trim() !== '') {
@@ -137,7 +380,8 @@ const createTuUser = async (req, res) => {
       if (!rows[0]) {
         return res.status(404).json({
           status: 'error',
-          message: 'Akun Tenaga Administrasi (TU) tidak ditemukan di data Admin.',
+          message:
+            'Akun Tenaga Administrasi (TU) tidak ditemukan di data Admin.',
         });
       }
 
@@ -204,7 +448,10 @@ const createTuUser = async (req, res) => {
     );
 
     if (existing[0]) {
-      if (cleanUsername && existing[0].username?.toLowerCase() === cleanUsername.toLowerCase()) {
+      if (
+        cleanUsername &&
+        existing[0].username?.toLowerCase() === cleanUsername.toLowerCase()
+      ) {
         return res.status(409).json({
           status: 'error',
           message: 'Nama pengguna sudah terdaftar.',
@@ -258,10 +505,6 @@ const createTuUser = async (req, res) => {
   }
 };
 
-/**
- * Toggles an individual Tata Usaha (TU) user's status ('Aktif' or 'Nonaktif')
- * within the Sekjur's jurusan.
- */
 const updateTuUserStatus = async (req, res) => {
   const targetUserId = Number.parseInt(req.params.id, 10);
   const { status } = req.body || {};
@@ -337,9 +580,6 @@ const updateTuUserStatus = async (req, res) => {
   }
 };
 
-/**
- * Legacy single-active TU switcher kept for compatibility.
- */
 const setActiveTuUser = async (req, res) => {
   const targetUserId = Number.parseInt(req.body?.userId, 10);
 
@@ -421,7 +661,7 @@ const setActiveTuUser = async (req, res) => {
       try {
         await connection.rollback();
       } catch {
-        // ignore rollback error
+        // ignore
       }
     }
     console.error('setActiveTuUser error:', error);
@@ -430,9 +670,1541 @@ const setActiveTuUser = async (req, res) => {
       message: 'Gagal memperbarui TU aktif jurusan.',
     });
   } finally {
-    if (connection) {
-      connection.release();
+    if (connection) connection.release();
+  }
+};
+
+// ============================================================================
+// 2. PRODI & KPS (KELOLA SDM JURUSAN)
+// ============================================================================
+
+const ensureInitialProdisForJurusan = async (jurusan) => {
+  const [existing] = await pool.query(
+    'SELECT id, kode, nama, kps FROM program_studi_jurusan WHERE jurusan = ? ORDER BY id ASC',
+    [jurusan]
+  );
+  if (existing.length > 0) return existing;
+
+  const defaultProdis = getProdisByJurusan(jurusan);
+  const [kpsRows] = await pool.query(
+    `SELECT name FROM pengguna WHERE jurusan = ? AND role = 'KPS' AND status = 'Aktif' ORDER BY id ASC`,
+    [jurusan]
+  );
+
+  for (let i = 0; i < defaultProdis.length; i += 1) {
+    const nama = defaultProdis[i];
+    const kode = deriveProdiCode(nama);
+    const defaultKps = kpsRows[i]?.name || 'Belum ditetapkan';
+    await pool.query(
+      `INSERT IGNORE INTO program_studi_jurusan (jurusan, kode, nama, kps)
+       VALUES (?, ?, ?, ?)`,
+      [jurusan, kode, nama, defaultKps]
+    );
+  }
+
+  const [seeded] = await pool.query(
+    'SELECT id, kode, nama, kps FROM program_studi_jurusan WHERE jurusan = ? ORDER BY id ASC',
+    [jurusan]
+  );
+  return seeded;
+};
+
+const getProdiKpsList = async (req, res) => {
+  try {
+    await ensureSekjurSchema();
+    const jurusan = await resolveSekjurJurusan(req.user);
+    const prodiList = await ensureInitialProdisForJurusan(jurusan);
+    const lecturers = await fetchActiveLecturersForJurusan(pool, jurusan);
+
+    return res.json({
+      status: 'success',
+      jurusan,
+      prodiList,
+      kpsCandidates: lecturers.map((l) => l.name),
+    });
+  } catch (error) {
+    console.error('getProdiKpsList error:', error);
+    return res.status(500).json({
+      status: 'error',
+      message: 'Gagal memuat daftar Program Studi dan KPS.',
+    });
+  }
+};
+
+const createProdiItem = async (req, res) => {
+  const cleanKode = String(req.body?.kode || '')
+    .trim()
+    .toUpperCase();
+  const cleanNama = String(req.body?.nama || '').trim();
+  const cleanKps = String(req.body?.kps || '').trim() || 'Belum ditetapkan';
+
+  if (!cleanKode || !cleanNama) {
+    return res.status(400).json({
+      status: 'error',
+      message: 'Kode dan nama program studi wajib diisi.',
+    });
+  }
+
+  try {
+    await ensureSekjurSchema();
+    const jurusan = await resolveSekjurJurusan(req.user);
+
+    const [dup] = await pool.query(
+      'SELECT id FROM program_studi_jurusan WHERE jurusan = ? AND UPPER(kode) = ? LIMIT 1',
+      [jurusan, cleanKode]
+    );
+    if (dup[0]) {
+      return res.status(409).json({
+        status: 'error',
+        message: `Kode prodi "${cleanKode}" sudah terdaftar di Jurusan ${jurusan}.`,
+      });
     }
+
+    const [result] = await pool.query(
+      `INSERT INTO program_studi_jurusan (jurusan, kode, nama, kps)
+       VALUES (?, ?, ?, ?)`,
+      [jurusan, cleanKode, cleanNama, cleanKps]
+    );
+
+    const [prodiList] = await pool.query(
+      'SELECT id, kode, nama, kps FROM program_studi_jurusan WHERE jurusan = ? ORDER BY id ASC',
+      [jurusan]
+    );
+    const created = prodiList.find((p) => p.id === result.insertId) || null;
+
+    return res.status(201).json({
+      status: 'success',
+      message: `Program studi "${cleanNama}" berhasil ditambahkan.`,
+      prodi: created,
+      prodiList,
+    });
+  } catch (error) {
+    console.error('createProdiItem error:', error);
+    return res.status(500).json({
+      status: 'error',
+      message: 'Gagal menambahkan Program Studi.',
+    });
+  }
+};
+
+const updateProdiKps = async (req, res) => {
+  const prodiId = Number.parseInt(req.params.id, 10);
+  const cleanKps = String(req.body?.kps || '').trim();
+
+  if (!Number.isInteger(prodiId) || prodiId <= 0) {
+    return res.status(400).json({
+      status: 'error',
+      message: 'ID program studi tidak valid.',
+    });
+  }
+
+  if (!cleanKps) {
+    return res.status(400).json({
+      status: 'error',
+      message: 'Silakan pilih KPS terlebih dahulu.',
+    });
+  }
+
+  try {
+    await ensureSekjurSchema();
+    const jurusan = await resolveSekjurJurusan(req.user);
+
+    const [existing] = await pool.query(
+      'SELECT id FROM program_studi_jurusan WHERE id = ? AND jurusan = ? LIMIT 1',
+      [prodiId, jurusan]
+    );
+    if (!existing[0]) {
+      return res.status(404).json({
+        status: 'error',
+        message: 'Program studi tidak ditemukan.',
+      });
+    }
+
+    await pool.query(
+      'UPDATE program_studi_jurusan SET kps = ? WHERE id = ?',
+      [cleanKps, prodiId]
+    );
+
+    const [prodiList] = await pool.query(
+      'SELECT id, kode, nama, kps FROM program_studi_jurusan WHERE jurusan = ? ORDER BY id ASC',
+      [jurusan]
+    );
+
+    return res.json({
+      status: 'success',
+      message: 'Ketua Program Studi (KPS) berhasil diperbarui.',
+      prodiList,
+    });
+  } catch (error) {
+    console.error('updateProdiKps error:', error);
+    return res.status(500).json({
+      status: 'error',
+      message: 'Gagal memperbarui KPS.',
+    });
+  }
+};
+
+const importProdiItems = async (req, res) => {
+  const prodiItems = Array.isArray(req.body?.prodiItems)
+    ? req.body.prodiItems
+    : [];
+
+  if (prodiItems.length === 0) {
+    return res.status(400).json({
+      status: 'error',
+      message: 'Tidak ada data Program Studi yang valid untuk diimpor.',
+    });
+  }
+
+  let connection;
+  try {
+    await ensureSekjurSchema();
+    const jurusan = await resolveSekjurJurusan(req.user);
+    connection = await pool.getConnection();
+    await connection.beginTransaction();
+
+    let insertedCount = 0;
+    for (const item of prodiItems) {
+      const kode = String(item?.kode || '')
+        .trim()
+        .toUpperCase();
+      const nama = String(item?.nama || '').trim();
+      const kps = String(item?.kps || '').trim() || 'Belum ditetapkan';
+      if (!kode || !nama) continue;
+
+      const [resInsert] = await connection.query(
+        `INSERT IGNORE INTO program_studi_jurusan (jurusan, kode, nama, kps)
+         VALUES (?, ?, ?, ?)`,
+        [jurusan, kode, nama, kps]
+      );
+      if (resInsert.affectedRows > 0) insertedCount += 1;
+    }
+
+    await connection.commit();
+
+    const [prodiList] = await pool.query(
+      'SELECT id, kode, nama, kps FROM program_studi_jurusan WHERE jurusan = ? ORDER BY id ASC',
+      [jurusan]
+    );
+
+    return res.json({
+      status: 'success',
+      message: `Berhasil mengimpor ${insertedCount} data Program Studi & KPS.`,
+      insertedCount,
+      prodiList,
+    });
+  } catch (error) {
+    if (connection) {
+      try {
+        await connection.rollback();
+      } catch {
+        // ignore
+      }
+    }
+    console.error('importProdiItems error:', error);
+    return res.status(500).json({
+      status: 'error',
+      message: 'Gagal mengimpor data Program Studi.',
+    });
+  } finally {
+    if (connection) connection.release();
+  }
+};
+
+// ============================================================================
+// 3. PEMETAAN DOSEN WALI
+// ============================================================================
+
+const fetchDosenWaliPayload = async (jurusan, academicYear) => {
+  await ensureSekjurSchema();
+  const lecturers = await fetchActiveLecturersForJurusan(pool, jurusan);
+
+  const [compRows] = await pool.query(
+    `SELECT lecturer_nip, COUNT(DISTINCT course_name) AS filled_count
+     FROM nilai_kompetensi_pengajar
+     WHERE jurusan = ? AND academic_year = ? AND status = 'Terisi'
+     GROUP BY lecturer_nip`,
+    [jurusan, academicYear]
+  );
+  const compCountByNip = new Map(
+    compRows.map((r) => [String(r.lecturer_nip || '').trim(), Number(r.filled_count) || 0])
+  );
+
+  const [mappingRows] = await pool.query(
+    `SELECT id, prodi, prodi_code, angkatan, kelas, lecturer_user_id, finished_2026
+     FROM pemetaan_dosen_wali
+     WHERE jurusan = ? AND academic_year = ?
+     ORDER BY prodi_code ASC, angkatan DESC, kelas ASC`,
+    [jurusan, academicYear]
+  );
+
+  const classesByLecturerId = new Map();
+  for (const m of mappingRows) {
+    if (!classesByLecturerId.has(m.lecturer_user_id)) {
+      classesByLecturerId.set(m.lecturer_user_id, []);
+    }
+    const suffix = m.finished_2026 ? ' • selesai 2026' : '';
+    classesByLecturerId.get(m.lecturer_user_id).push({
+      id: m.id,
+      dbId: m.id,
+      prodi: m.prodi,
+      prodiCode: m.prodi_code,
+      angkatan: m.angkatan,
+      kelas: m.kelas,
+      label: `${m.prodi_code} ${m.angkatan} • Kelas ${m.kelas}${suffix}`,
+      finished2026: Boolean(m.finished_2026),
+    });
+  }
+
+  return lecturers.map((l) => {
+    const classes = classesByLecturerId.get(l.id) || [];
+    const compCount = compCountByNip.get(String(l.nip || '').trim()) || 0;
+    return {
+      id: l.id,
+      name: l.name,
+      nip: l.nip,
+      homeProdi: l.homeProdi,
+      kompetensiCount: compCount,
+      isCandidate: compCount > 0 || classes.length === 0,
+      classes,
+    };
+  });
+};
+
+const getDosenWaliData = async (req, res) => {
+  const academicYear = String(req.query?.academicYear || '2026/2027').trim();
+
+  try {
+    const jurusan = await resolveSekjurJurusan(req.user);
+    const lecturers = await fetchDosenWaliPayload(jurusan, academicYear);
+
+    return res.json({
+      status: 'success',
+      jurusan,
+      academicYear,
+      lecturers,
+    });
+  } catch (error) {
+    console.error('getDosenWaliData error:', error);
+    return res.status(500).json({
+      status: 'error',
+      message: 'Gagal memuat data pemetaan dosen wali.',
+    });
+  }
+};
+
+const assignDosenWali = async (req, res) => {
+  const academicYear = String(req.body?.academicYear || '2026/2027').trim();
+  const prodi = String(req.body?.prodi || '').trim();
+  const angkatan = String(req.body?.angkatan || '').trim();
+  const kelas = String(req.body?.kelas || '').trim();
+  const lecturerId = Number.parseInt(req.body?.lecturerId, 10);
+
+  if (!prodi || !angkatan || !kelas || !Number.isInteger(lecturerId) || lecturerId <= 0) {
+    return res.status(400).json({
+      status: 'error',
+      message: 'Prodi, angkatan, kelas, dan dosen wali wajib dipilih.',
+    });
+  }
+
+  const finished2026 = angkatan === '2023' ? 1 : 0;
+  const prodiCode = deriveProdiCode(prodi);
+
+  try {
+    await ensureSekjurSchema();
+    const jurusan = await resolveSekjurJurusan(req.user);
+
+    const [lectRows] = await pool.query(
+      `SELECT id, name FROM pengguna WHERE id = ? AND status = 'Aktif' LIMIT 1`,
+      [lecturerId]
+    );
+    if (!lectRows[0]) {
+      return res.status(404).json({
+        status: 'error',
+        message: 'Dosen wali yang dipilih tidak ditemukan.',
+      });
+    }
+
+    const [existingRows] = await pool.query(
+      `SELECT m.lecturer_user_id, p.name AS prev_name
+       FROM pemetaan_dosen_wali m
+       INNER JOIN pengguna p ON p.id = m.lecturer_user_id
+       WHERE m.jurusan = ? AND m.academic_year = ? AND m.prodi_code = ? AND m.angkatan = ? AND m.kelas = ?
+       LIMIT 1`,
+      [jurusan, academicYear, prodiCode, angkatan, kelas]
+    );
+
+    const existing = existingRows[0];
+    if (existing && Number(existing.lecturer_user_id) === lecturerId) {
+      return res.status(409).json({
+        status: 'error',
+        message: `${prodiCode} ${angkatan} • Kelas ${kelas} sudah diwalikan kepada ${lectRows[0].name}.`,
+      });
+    }
+
+    await pool.query(
+      `INSERT INTO pemetaan_dosen_wali
+         (jurusan, academic_year, prodi, prodi_code, angkatan, kelas, lecturer_user_id, finished_2026, updated_by)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE
+         prodi = VALUES(prodi),
+         lecturer_user_id = VALUES(lecturer_user_id),
+         finished_2026 = VALUES(finished_2026),
+         updated_by = VALUES(updated_by)`,
+      [
+        jurusan,
+        academicYear,
+        prodi,
+        prodiCode,
+        angkatan,
+        kelas,
+        lecturerId,
+        finished2026,
+        req.user.id,
+      ]
+    );
+
+    const lecturers = await fetchDosenWaliPayload(jurusan, academicYear);
+    const classLabel = `${prodiCode} ${angkatan} • Kelas ${kelas}`;
+
+    return res.json({
+      status: 'success',
+      message: existing?.prev_name
+        ? `${classLabel} ditetapkan ke ${lectRows[0].name} (dipindahkan dari ${existing.prev_name}).`
+        : `${classLabel} berhasil ditetapkan ke ${lectRows[0].name}.`,
+      lecturers,
+    });
+  } catch (error) {
+    console.error('assignDosenWali error:', error);
+    return res.status(500).json({
+      status: 'error',
+      message: 'Gagal menyimpan penetapan dosen wali.',
+    });
+  }
+};
+
+const removeDosenWali = async (req, res) => {
+  const mappingId = Number.parseInt(req.params.id, 10);
+  const academicYear = String(req.query?.academicYear || '2026/2027').trim();
+
+  if (!Number.isInteger(mappingId) || mappingId <= 0) {
+    return res.status(400).json({
+      status: 'error',
+      message: 'ID penugasan kelas wali tidak valid.',
+    });
+  }
+
+  try {
+    await ensureSekjurSchema();
+    const jurusan = await resolveSekjurJurusan(req.user);
+
+    const [delResult] = await pool.query(
+      'DELETE FROM pemetaan_dosen_wali WHERE id = ? AND jurusan = ?',
+      [mappingId, jurusan]
+    );
+
+    if (delResult.affectedRows === 0) {
+      return res.status(404).json({
+        status: 'error',
+        message: 'Penugasan kelas wali tidak ditemukan.',
+      });
+    }
+
+    const lecturers = await fetchDosenWaliPayload(jurusan, academicYear);
+
+    return res.json({
+      status: 'success',
+      message: 'Penugasan kelas wali berhasil dilepas.',
+      lecturers,
+    });
+  } catch (error) {
+    console.error('removeDosenWali error:', error);
+    return res.status(500).json({
+      status: 'error',
+      message: 'Gagal melepas penugasan kelas wali.',
+    });
+  }
+};
+
+const importDosenWaliItems = async (req, res) => {
+  const academicYear = String(req.body?.academicYear || '2026/2027').trim();
+  const assignments = Array.isArray(req.body?.assignments)
+    ? req.body.assignments
+    : [];
+
+  if (assignments.length === 0) {
+    return res.status(400).json({
+      status: 'error',
+      message: 'Tidak ada data pemetaan dosen wali untuk diimpor.',
+    });
+  }
+
+  let connection;
+  try {
+    await ensureSekjurSchema();
+    const jurusan = await resolveSekjurJurusan(req.user);
+    connection = await pool.getConnection();
+    await connection.beginTransaction();
+
+    let appliedCount = 0;
+    for (const item of assignments) {
+      const prodi = String(item?.prodi || '').trim();
+      const angkatan = String(item?.angkatan || '').trim();
+      const kelas = String(item?.kelas || '').trim();
+      const lecturerId = Number.parseInt(item?.lecturerId, 10);
+      if (!prodi || !angkatan || !kelas || !Number.isInteger(lecturerId) || lecturerId <= 0) {
+        continue;
+      }
+
+      const prodiCode = deriveProdiCode(prodi);
+      const finished2026 = angkatan === '2023' ? 1 : 0;
+
+      await connection.query(
+        `INSERT INTO pemetaan_dosen_wali
+           (jurusan, academic_year, prodi, prodi_code, angkatan, kelas, lecturer_user_id, finished_2026, updated_by)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE
+           prodi = VALUES(prodi),
+           lecturer_user_id = VALUES(lecturer_user_id),
+           finished_2026 = VALUES(finished_2026),
+           updated_by = VALUES(updated_by)`,
+        [
+          jurusan,
+          academicYear,
+          prodi,
+          prodiCode,
+          angkatan,
+          kelas,
+          lecturerId,
+          finished2026,
+          req.user.id,
+        ]
+      );
+      appliedCount += 1;
+    }
+
+    await connection.commit();
+    const lecturers = await fetchDosenWaliPayload(jurusan, academicYear);
+
+    return res.json({
+      status: 'success',
+      message: `${appliedCount} pemetaan dosen wali berhasil diimpor ke database.`,
+      appliedCount,
+      lecturers,
+    });
+  } catch (error) {
+    if (connection) {
+      try {
+        await connection.rollback();
+      } catch {
+        // ignore
+      }
+    }
+    console.error('importDosenWaliItems error:', error);
+    return res.status(500).json({
+      status: 'error',
+      message: 'Gagal mengimpor pemetaan dosen wali.',
+    });
+  } finally {
+    if (connection) connection.release();
+  }
+};
+
+// ============================================================================
+// 4. DISTRIBUSI BEBAN PENGAJAR & RUANG PER MATA KULIAH (TERINTEGRASI LABORAN)
+// ============================================================================
+
+const emptyClassSlotMap = () => ({
+  A: { teori: null, teoriUserId: null, praktik: null, praktikUserId: null, teoriRoomId: null, praktikRoomId: null },
+  B: { teori: null, teoriUserId: null, praktik: null, praktikUserId: null, teoriRoomId: null, praktikRoomId: null },
+  C: { teori: null, teoriUserId: null, praktik: null, praktikUserId: null, teoriRoomId: null, praktikRoomId: null },
+  D: { teori: null, teoriUserId: null, praktik: null, praktikUserId: null, teoriRoomId: null, praktikRoomId: null },
+  E: { teori: null, teoriUserId: null, praktik: null, praktikUserId: null, teoriRoomId: null, praktikRoomId: null },
+  Batamindo: { teori: null, teoriUserId: null, praktik: null, praktikUserId: null, teoriRoomId: null, praktikRoomId: null },
+});
+
+const fetchDistribusiBebanPayload = async (jurusan, academicYear, semester) => {
+  await ensureSekjurSchema();
+  const semMod = semester === 'Genap' ? 0 : 1;
+
+  // 1. Live rooms from Laboran's sarana_prasarana table
+  const [roomRows] = await pool.query(
+    `SELECT id, jurusan, code, name, category, facilities, capacity, building, floor, status
+     FROM sarana_prasarana
+     WHERE jurusan = ?
+     ORDER BY category ASC, code ASC`,
+    [jurusan]
+  );
+
+  const rooms = roomRows.map((r) => ({
+    id: r.id,
+    jurusan: r.jurusan,
+    code: r.code,
+    name: r.name,
+    category: r.category,
+    facilities: r.facilities || '',
+    capacity: Number(r.capacity) || 0,
+    building: r.building,
+    floor: Number(r.floor) || 1,
+    status: r.status,
+    isBroken: r.status === 'rusak',
+    isIssue: r.status === 'bermasalah',
+    isClassroom: isClassroomCategory(r.category),
+    isLabOrWorkspace: isLabOrWorkspaceCategory(r.category),
+  }));
+
+  // 2. Active lecturers from pengguna table
+  const lecturers = await fetchActiveLecturersForJurusan(pool, jurusan);
+  const lecturerById = new Map(lecturers.map((l) => [l.id, l]));
+  const lecturerByCode = new Map(lecturers.map((l) => [l.code, l]));
+
+  // 3. Period workflow status
+  const [periodRows] = await pool.query(
+    `SELECT current_step, status
+     FROM distribusi_periode_status
+     WHERE jurusan = ? AND academic_year = ? AND semester = ?
+     LIMIT 1`,
+    [jurusan, academicYear, semester]
+  );
+  const currentStep = Number(periodRows[0]?.current_step) || 1;
+  const workflowStatus = periodRows[0]?.status || 'Draf';
+
+  // 4. Courses from mata_kuliah table
+  const [courseRows] = await pool.query(
+    `SELECT id, code, name, semester, sks, sesi_teori, sesi_praktik,
+            teori_luring, teori_daring, praktik_luring, praktik_daring,
+            prodi, jurusan, academic_year, curriculum
+     FROM mata_kuliah
+     WHERE jurusan = ?
+       AND academic_year = ?
+       AND MOD(semester, 2) = ?
+     ORDER BY prodi ASC, semester ASC, id ASC`,
+    [jurusan, academicYear, semMod]
+  );
+
+  if (courseRows.length === 0) {
+    return {
+      jurusan,
+      academicYear,
+      semester,
+      currentStep,
+      workflowStatus,
+      lecturers,
+      rooms,
+      courses: [],
+    };
+  }
+
+  const courseIds = courseRows.map((c) => c.id);
+
+  // 5. Saved koordinator + slots
+  const [koordRows] = await pool.query(
+    `SELECT course_id, lecturer_user_id, lecturer_code
+     FROM distribusi_koordinator
+     WHERE academic_year = ? AND semester = ? AND course_id IN (?)`,
+    [academicYear, semester, courseIds]
+  );
+
+  const koordByCourseId = new Map();
+  for (const k of koordRows) {
+    const matchedLect =
+      (k.lecturer_user_id && lecturerById.get(k.lecturer_user_id)) ||
+      (k.lecturer_code && lecturerByCode.get(k.lecturer_code)) ||
+      null;
+    koordByCourseId.set(k.course_id, {
+      code: matchedLect?.code || k.lecturer_code || null,
+      userId: matchedLect?.id || k.lecturer_user_id || null,
+    });
+  }
+
+  const [slotRows] = await pool.query(
+    `SELECT course_id, class_key, slot_type, lecturer_user_id, lecturer_code, room_id
+     FROM distribusi_beban_slot
+     WHERE academic_year = ? AND semester = ? AND course_id IN (?)`,
+    [academicYear, semester, courseIds]
+  );
+
+  const slotsByCourseId = new Map();
+  for (const s of slotRows) {
+    if (!slotsByCourseId.has(s.course_id)) {
+      slotsByCourseId.set(s.course_id, emptyClassSlotMap());
+    }
+    const clsMap = slotsByCourseId.get(s.course_id);
+    if (!clsMap[s.class_key]) continue;
+
+    const matchedLect =
+      (s.lecturer_user_id && lecturerById.get(s.lecturer_user_id)) ||
+      (s.lecturer_code && lecturerByCode.get(s.lecturer_code)) ||
+      null;
+
+    if (s.slot_type === 'teori') {
+      clsMap[s.class_key].teori = matchedLect?.code || s.lecturer_code || null;
+      clsMap[s.class_key].teoriUserId = matchedLect?.id || s.lecturer_user_id || null;
+      clsMap[s.class_key].teoriRoomId = s.room_id ? Number(s.room_id) : null;
+    } else if (s.slot_type === 'praktik') {
+      clsMap[s.class_key].praktik = matchedLect?.code || s.lecturer_code || null;
+      clsMap[s.class_key].praktikUserId = matchedLect?.id || s.lecturer_user_id || null;
+      clsMap[s.class_key].praktikRoomId = s.room_id ? Number(s.room_id) : null;
+    }
+  }
+
+  // 6. Real competency scores for recommendation lookup
+  const [compRows] = await pool.query(
+    `SELECT lecturer_name, lecturer_nip, prodi, course_name, score
+     FROM nilai_kompetensi_pengajar
+     WHERE jurusan = ? AND academic_year = ? AND semester = ? AND status = 'Terisi' AND score IS NOT NULL
+     ORDER BY score DESC, id ASC`,
+    [jurusan, academicYear, semester]
+  );
+
+  const courses = courseRows.map((row) => {
+    const sksTeori = Number(row.sesi_teori || 0);
+    const sksPraktikum = Number(row.sesi_praktik || 0);
+    const teoriKelas = Number(row.teori_luring ?? sksTeori);
+    const teoriOnline = Number(row.teori_daring || 0);
+    const praktikJam = Number(row.praktik_luring ?? sksPraktikum) * 2 + Number(row.praktik_daring || 0) * 2;
+    const savedKoord = koordByCourseId.get(row.id);
+
+    // Find top competent lecturer for this course
+    const matchingScores = compRows.filter(
+      (c) =>
+        String(c.course_name || '').trim().toLowerCase() ===
+        String(row.name || '').trim().toLowerCase()
+    );
+    const bestScoreRow = matchingScores[0] || null;
+    const bestLect = bestScoreRow
+      ? lecturers.find(
+          (l) =>
+            String(l.nip) === String(bestScoreRow.lecturer_nip) ||
+            stripAcademicTitles(l.name).toLowerCase() ===
+              stripAcademicTitles(bestScoreRow.lecturer_name).toLowerCase()
+        )
+      : null;
+
+    const classes = slotsByCourseId.get(row.id) || emptyClassSlotMap();
+
+    // Enforce slot eligibility strictly against course composition
+    const hasTeori = teoriKelas + teoriOnline > 0;
+    const hasPraktik = praktikJam > 0;
+    for (const clsKey of VALID_CLASS_KEYS) {
+      if (!hasTeori) {
+        classes[clsKey].teori = null;
+        classes[clsKey].teoriUserId = null;
+        classes[clsKey].teoriRoomId = null;
+      }
+      if (!hasPraktik) {
+        classes[clsKey].praktik = null;
+        classes[clsKey].praktikUserId = null;
+        classes[clsKey].praktikRoomId = null;
+      }
+    }
+
+    return {
+      id: row.id,
+      prodi: row.prodi,
+      jurusan: row.jurusan,
+      academicYear: row.academic_year,
+      curriculum: row.curriculum,
+      semester: Number(row.semester),
+      code: row.code,
+      name: row.name,
+      sks: Number(row.sks) || sksTeori + sksPraktikum,
+      sksTeori,
+      sksPraktikum,
+      teoriKelas,
+      teoriOnline,
+      praktikJam,
+      koord: savedKoord?.code || null,
+      koordUserId: savedKoord?.userId || null,
+      classes,
+      recommendedCode: bestLect?.code || savedKoord?.code || null,
+    };
+  });
+
+  return {
+    jurusan,
+    academicYear,
+    semester,
+    currentStep,
+    workflowStatus,
+    lecturers,
+    rooms,
+    courses,
+  };
+};
+
+const getDistribusiBeban = async (req, res) => {
+  const academicYear = String(req.query?.academicYear || '2026/2027').trim();
+  const semester = VALID_SEMESTERS.includes(req.query?.semester)
+    ? req.query.semester
+    : 'Ganjil';
+
+  try {
+    const jurusan = await resolveSekjurJurusan(req.user);
+    const payload = await fetchDistribusiBebanPayload(
+      jurusan,
+      academicYear,
+      semester
+    );
+
+    return res.json({
+      status: 'success',
+      ...payload,
+    });
+  } catch (error) {
+    console.error('getDistribusiBeban error:', error);
+    return res.status(500).json({
+      status: 'error',
+      message: 'Gagal memuat data distribusi beban pengajar.',
+    });
+  }
+};
+
+const validateSingleLecturerInput = (rawCode) => {
+  if (rawCode === null || rawCode === undefined || String(rawCode).trim() === '') {
+    return null;
+  }
+  const clean = String(rawCode).trim().toUpperCase();
+  if (/[\s,;]+/.test(clean)) {
+    throw new Error('Tidak boleh memasukkan lebih dari satu dosen dalam satu slot.');
+  }
+  return clean;
+};
+
+const saveDistribusiKoordinator = async (req, res) => {
+  const courseId = Number.parseInt(req.body?.courseId, 10);
+  const academicYear = String(req.body?.academicYear || '2026/2027').trim();
+  const semester = VALID_SEMESTERS.includes(req.body?.semester)
+    ? req.body.semester
+    : 'Ganjil';
+
+  if (!Number.isInteger(courseId) || courseId <= 0) {
+    return res.status(400).json({
+      status: 'error',
+      message: 'ID mata kuliah tidak valid.',
+    });
+  }
+
+  let lecturerCode = null;
+  try {
+    lecturerCode = validateSingleLecturerInput(req.body?.koord);
+  } catch (err) {
+    return res.status(400).json({ status: 'error', message: err.message });
+  }
+
+  try {
+    await ensureSekjurSchema();
+    const jurusan = await resolveSekjurJurusan(req.user);
+
+    const [courseRows] = await pool.query(
+      'SELECT id, code, name FROM mata_kuliah WHERE id = ? AND jurusan = ? LIMIT 1',
+      [courseId, jurusan]
+    );
+    if (!courseRows[0]) {
+      return res.status(404).json({
+        status: 'error',
+        message: 'Mata kuliah tidak ditemukan.',
+      });
+    }
+
+    const lecturers = await fetchActiveLecturersForJurusan(pool, jurusan);
+    const matchedLect = lecturerCode
+      ? lecturers.find((l) => l.code === lecturerCode)
+      : null;
+
+    if (lecturerCode && !matchedLect) {
+      return res.status(400).json({
+        status: 'error',
+        message: `Dosen dengan kode "${lecturerCode}" tidak ditemukan di database.`,
+      });
+    }
+
+    await pool.query(
+      `INSERT INTO distribusi_koordinator
+         (course_id, academic_year, semester, lecturer_user_id, lecturer_code, updated_by)
+       VALUES (?, ?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE
+         lecturer_user_id = VALUES(lecturer_user_id),
+         lecturer_code = VALUES(lecturer_code),
+         updated_by = VALUES(updated_by)`,
+      [
+        courseId,
+        academicYear,
+        semester,
+        matchedLect?.id || null,
+        matchedLect?.code || null,
+        req.user.id,
+      ]
+    );
+
+    const payload = await fetchDistribusiBebanPayload(
+      jurusan,
+      academicYear,
+      semester
+    );
+
+    return res.json({
+      status: 'success',
+      message: matchedLect
+        ? `Koordinator ${courseRows[0].code} ditetapkan ke ${matchedLect.code}.`
+        : `Koordinator ${courseRows[0].code} dikosongkan.`,
+      ...payload,
+    });
+  } catch (error) {
+    console.error('saveDistribusiKoordinator error:', error);
+    return res.status(500).json({
+      status: 'error',
+      message: 'Gagal menyimpan dosen koordinator.',
+    });
+  }
+};
+
+const saveDistribusiSlot = async (req, res) => {
+  const courseId = Number.parseInt(req.body?.courseId, 10);
+  const academicYear = String(req.body?.academicYear || '2026/2027').trim();
+  const semester = VALID_SEMESTERS.includes(req.body?.semester)
+    ? req.body.semester
+    : 'Ganjil';
+  const classKey = String(req.body?.classKey || '').trim();
+  const slotType = String(req.body?.slotType || '').trim();
+  const hasLecturerField = Object.prototype.hasOwnProperty.call(
+    req.body || {},
+    'lecturerCode'
+  );
+  const hasRoomField = Object.prototype.hasOwnProperty.call(
+    req.body || {},
+    'roomId'
+  );
+  const hasKoordField = Object.prototype.hasOwnProperty.call(
+    req.body || {},
+    'koord'
+  );
+
+  if (!Number.isInteger(courseId) || courseId <= 0) {
+    return res.status(400).json({
+      status: 'error',
+      message: 'ID mata kuliah tidak valid.',
+    });
+  }
+
+  if (!VALID_CLASS_KEYS.includes(classKey)) {
+    return res.status(400).json({
+      status: 'error',
+      message: `Kelas "${classKey}" tidak valid.`,
+    });
+  }
+
+  if (slotType !== 'teori' && slotType !== 'praktik') {
+    return res.status(400).json({
+      status: 'error',
+      message: 'Jenis slot harus teori atau praktik.',
+    });
+  }
+
+  let connection;
+  try {
+    await ensureSekjurSchema();
+    const jurusan = await resolveSekjurJurusan(req.user);
+
+    const [courseRows] = await pool.query(
+      `SELECT id, code, name, sesi_teori, sesi_praktik, teori_luring, teori_daring, praktik_luring, praktik_daring
+       FROM mata_kuliah
+       WHERE id = ? AND jurusan = ?
+       LIMIT 1`,
+      [courseId, jurusan]
+    );
+    const course = courseRows[0];
+    if (!course) {
+      return res.status(404).json({
+        status: 'error',
+        message: 'Mata kuliah tidak ditemukan.',
+      });
+    }
+
+    const teoriTotal =
+      Number(course.teori_luring ?? course.sesi_teori ?? 0) +
+      Number(course.teori_daring || 0);
+    const praktikTotal =
+      Number(course.praktik_luring ?? course.sesi_praktik ?? 0) +
+      Number(course.praktik_daring || 0);
+
+    if (slotType === 'teori' && teoriTotal <= 0) {
+      return res.status(400).json({
+        status: 'error',
+        message: `${course.name} memiliki Teori 0 jam sehingga tidak memiliki slot Teori.`,
+      });
+    }
+    if (slotType === 'praktik' && praktikTotal <= 0) {
+      return res.status(400).json({
+        status: 'error',
+        message: `${course.name} memiliki Praktik 0 jam sehingga tidak memiliki slot Praktikum.`,
+      });
+    }
+
+    const lecturers = await fetchActiveLecturersForJurusan(pool, jurusan);
+
+    // Existing slot values to preserve unchanged fields
+    const [existingSlotRows] = await pool.query(
+      `SELECT lecturer_user_id, lecturer_code, room_id
+       FROM distribusi_beban_slot
+       WHERE course_id = ? AND academic_year = ? AND semester = ? AND class_key = ? AND slot_type = ?
+       LIMIT 1`,
+      [courseId, academicYear, semester, classKey, slotType]
+    );
+    const existingSlot = existingSlotRows[0] || {
+      lecturer_user_id: null,
+      lecturer_code: null,
+      room_id: null,
+    };
+
+    let nextLecturerUserId = existingSlot.lecturer_user_id;
+    let nextLecturerCode = existingSlot.lecturer_code;
+
+    if (hasLecturerField) {
+      let cleanCode = null;
+      try {
+        cleanCode = validateSingleLecturerInput(req.body.lecturerCode);
+      } catch (err) {
+        return res.status(400).json({ status: 'error', message: err.message });
+      }
+      if (!cleanCode) {
+        nextLecturerUserId = null;
+        nextLecturerCode = null;
+      } else {
+        const matched = lecturers.find((l) => l.code === cleanCode);
+        if (!matched) {
+          return res.status(400).json({
+            status: 'error',
+            message: `Dosen dengan kode "${cleanCode}" tidak ditemukan di database.`,
+          });
+        }
+        nextLecturerUserId = matched.id;
+        nextLecturerCode = matched.code;
+      }
+    }
+
+    let nextRoomId = existingSlot.room_id;
+    if (hasRoomField) {
+      const rawRoom = req.body.roomId;
+      if (rawRoom === null || rawRoom === undefined || String(rawRoom).trim() === '') {
+        nextRoomId = null;
+      } else {
+        const parsedRoomId = Number.parseInt(rawRoom, 10);
+        if (!Number.isInteger(parsedRoomId) || parsedRoomId <= 0) {
+          return res.status(400).json({
+            status: 'error',
+            message: 'ID ruangan tidak valid.',
+          });
+        }
+
+        const [roomRows] = await pool.query(
+          'SELECT id, code, name, category, status, jurusan FROM sarana_prasarana WHERE id = ? AND jurusan = ? LIMIT 1',
+          [parsedRoomId, jurusan]
+        );
+        const room = roomRows[0];
+        if (!room) {
+          return res.status(404).json({
+            status: 'error',
+            message: 'Ruangan tidak ditemukan pada data Sarpras Laboran.',
+          });
+        }
+        if (room.status === 'rusak') {
+          return res.status(400).json({
+            status: 'error',
+            message: `Ruangan "${room.code}" berstatus Rusak dan tidak dapat dipilih.`,
+          });
+        }
+        if (slotType === 'teori' && !isClassroomCategory(room.category)) {
+          return res.status(400).json({
+            status: 'error',
+            message: `Slot Teori hanya dapat memilih Ruang Kelas (bukan ${room.category}).`,
+          });
+        }
+        if (slotType === 'praktik' && !isLabOrWorkspaceCategory(room.category)) {
+          return res.status(400).json({
+            status: 'error',
+            message: `Slot Praktikum hanya dapat memilih Lab Komputer atau Workspace (bukan ${room.category}).`,
+          });
+        }
+
+        nextRoomId = room.id;
+      }
+    }
+
+    connection = await pool.getConnection();
+    await connection.beginTransaction();
+
+    await connection.query(
+      `INSERT INTO distribusi_beban_slot
+         (course_id, academic_year, semester, class_key, slot_type, lecturer_user_id, lecturer_code, room_id, updated_by)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE
+         lecturer_user_id = VALUES(lecturer_user_id),
+         lecturer_code = VALUES(lecturer_code),
+         room_id = VALUES(room_id),
+         updated_by = VALUES(updated_by)`,
+      [
+        courseId,
+        academicYear,
+        semester,
+        classKey,
+        slotType,
+        nextLecturerUserId,
+        nextLecturerCode,
+        nextRoomId,
+        req.user.id,
+      ]
+    );
+
+    if (hasKoordField) {
+      let cleanKoord = null;
+      try {
+        cleanKoord = validateSingleLecturerInput(req.body.koord);
+      } catch (err) {
+        await connection.rollback();
+        return res.status(400).json({ status: 'error', message: err.message });
+      }
+      const matchedKoord = cleanKoord
+        ? lecturers.find((l) => l.code === cleanKoord)
+        : null;
+      await connection.query(
+        `INSERT INTO distribusi_koordinator
+           (course_id, academic_year, semester, lecturer_user_id, lecturer_code, updated_by)
+         VALUES (?, ?, ?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE
+           lecturer_user_id = VALUES(lecturer_user_id),
+           lecturer_code = VALUES(lecturer_code),
+           updated_by = VALUES(updated_by)`,
+        [
+          courseId,
+          academicYear,
+          semester,
+          matchedKoord?.id || null,
+          matchedKoord?.code || null,
+          req.user.id,
+        ]
+      );
+    }
+
+    await connection.commit();
+
+    const payload = await fetchDistribusiBebanPayload(
+      jurusan,
+      academicYear,
+      semester
+    );
+
+    return res.json({
+      status: 'success',
+      message: 'Perubahan distribusi beban berhasil disimpan ke database.',
+      ...payload,
+    });
+  } catch (error) {
+    if (connection) {
+      try {
+        await connection.rollback();
+      } catch {
+        // ignore
+      }
+    }
+    console.error('saveDistribusiSlot error:', error);
+    return res.status(500).json({
+      status: 'error',
+      message: 'Gagal menyimpan slot distribusi beban.',
+    });
+  } finally {
+    if (connection) connection.release();
+  }
+};
+
+const saveDistribusiDraft = async (req, res) => {
+  const academicYear = String(req.body?.academicYear || '2026/2027').trim();
+  const semester = VALID_SEMESTERS.includes(req.body?.semester)
+    ? req.body.semester
+    : 'Ganjil';
+
+  try {
+    await ensureSekjurSchema();
+    const jurusan = await resolveSekjurJurusan(req.user);
+
+    await pool.query(
+      `INSERT INTO distribusi_periode_status (jurusan, academic_year, semester, current_step, status, updated_by)
+       VALUES (?, ?, ?, 1, 'Draf', ?)
+       ON DUPLICATE KEY UPDATE
+         updated_by = VALUES(updated_by)`,
+      [jurusan, academicYear, semester, req.user.id]
+    );
+
+    const payload = await fetchDistribusiBebanPayload(
+      jurusan,
+      academicYear,
+      semester
+    );
+
+    return res.json({
+      status: 'success',
+      message: 'Draf distribusi beban pengajar berhasil disimpan ke database!',
+      ...payload,
+    });
+  } catch (error) {
+    console.error('saveDistribusiDraft error:', error);
+    return res.status(500).json({
+      status: 'error',
+      message: 'Gagal menyimpan draf distribusi beban.',
+    });
+  }
+};
+
+const submitDistribusiToKajur = async (req, res) => {
+  const academicYear = String(req.body?.academicYear || '2026/2027').trim();
+  const semester = VALID_SEMESTERS.includes(req.body?.semester)
+    ? req.body.semester
+    : 'Ganjil';
+
+  try {
+    await ensureSekjurSchema();
+    const jurusan = await resolveSekjurJurusan(req.user);
+
+    await pool.query(
+      `INSERT INTO distribusi_periode_status (jurusan, academic_year, semester, current_step, status, updated_by)
+       VALUES (?, ?, ?, 2, 'Diajukan', ?)
+       ON DUPLICATE KEY UPDATE
+         current_step = IF(current_step < 2, 2, current_step),
+         status = IF(status = 'Draf', 'Diajukan', status),
+         updated_by = VALUES(updated_by)`,
+      [jurusan, academicYear, semester, req.user.id]
+    );
+
+    const payload = await fetchDistribusiBebanPayload(
+      jurusan,
+      academicYear,
+      semester
+    );
+
+    return res.json({
+      status: 'success',
+      message: 'Usulan distribusi beban pengajar berhasil diajukan ke Kajur!',
+      ...payload,
+    });
+  } catch (error) {
+    console.error('submitDistribusiToKajur error:', error);
+    return res.status(500).json({
+      status: 'error',
+      message: 'Gagal mengajukan usulan distribusi beban ke Kajur.',
+    });
+  }
+};
+
+const applyDistribusiRecommendation = async (req, res) => {
+  const academicYear = String(req.body?.academicYear || '2026/2027').trim();
+  const semester = VALID_SEMESTERS.includes(req.body?.semester)
+    ? req.body.semester
+    : 'Ganjil';
+  const prodiFilter = String(req.body?.prodi || 'Semua Prodi').trim();
+
+  let connection;
+  try {
+    await ensureSekjurSchema();
+    const jurusan = await resolveSekjurJurusan(req.user);
+    const snapshot = await fetchDistribusiBebanPayload(
+      jurusan,
+      academicYear,
+      semester
+    );
+
+    const targetCourses =
+      prodiFilter && prodiFilter !== 'Semua Prodi'
+        ? snapshot.courses.filter((c) => c.prodi === prodiFilter)
+        : snapshot.courses;
+
+    if (targetCourses.length === 0) {
+      return res.status(400).json({
+        status: 'error',
+        message: 'Tidak ada data mata kuliah pada periode ini.',
+      });
+    }
+
+    const lecturerByCode = new Map(snapshot.lecturers.map((l) => [l.code, l]));
+    connection = await pool.getConnection();
+    await connection.beginTransaction();
+
+    let updatedCount = 0;
+
+    for (const course of targetCourses) {
+      const hasTeori = course.teoriKelas + course.teoriOnline > 0;
+      const hasPraktik = course.praktikJam > 0;
+      const fallbackCode =
+        course.recommendedCode ||
+        course.koord ||
+        snapshot.lecturers[0]?.code ||
+        null;
+      const matchedLect = fallbackCode ? lecturerByCode.get(fallbackCode) : null;
+
+      if (!matchedLect) continue;
+
+      // Also assign koordinator if empty
+      if (!course.koord) {
+        await connection.query(
+          `INSERT INTO distribusi_koordinator
+             (course_id, academic_year, semester, lecturer_user_id, lecturer_code, updated_by)
+           VALUES (?, ?, ?, ?, ?, ?)
+           ON DUPLICATE KEY UPDATE
+             lecturer_user_id = VALUES(lecturer_user_id),
+             lecturer_code = VALUES(lecturer_code),
+             updated_by = VALUES(updated_by)`,
+          [
+            course.id,
+            academicYear,
+            semester,
+            matchedLect.id,
+            matchedLect.code,
+            req.user.id,
+          ]
+        );
+      }
+
+      const clsE = course.classes?.E || {};
+      if (hasTeori && !clsE.teori) {
+        await connection.query(
+          `INSERT INTO distribusi_beban_slot
+             (course_id, academic_year, semester, class_key, slot_type, lecturer_user_id, lecturer_code, room_id, updated_by)
+           VALUES (?, ?, ?, 'E', 'teori', ?, ?, ?, ?)
+           ON DUPLICATE KEY UPDATE
+             lecturer_user_id = VALUES(lecturer_user_id),
+             lecturer_code = VALUES(lecturer_code),
+             updated_by = VALUES(updated_by)`,
+          [
+            course.id,
+            academicYear,
+            semester,
+            matchedLect.id,
+            matchedLect.code,
+            clsE.teoriRoomId || null,
+            req.user.id,
+          ]
+        );
+        updatedCount += 1;
+      }
+
+      if (hasPraktik && !clsE.praktik) {
+        await connection.query(
+          `INSERT INTO distribusi_beban_slot
+             (course_id, academic_year, semester, class_key, slot_type, lecturer_user_id, lecturer_code, room_id, updated_by)
+           VALUES (?, ?, ?, 'E', 'praktik', ?, ?, ?, ?)
+           ON DUPLICATE KEY UPDATE
+             lecturer_user_id = VALUES(lecturer_user_id),
+             lecturer_code = VALUES(lecturer_code),
+             updated_by = VALUES(updated_by)`,
+          [
+            course.id,
+            academicYear,
+            semester,
+            matchedLect.id,
+            matchedLect.code,
+            clsE.praktikRoomId || null,
+            req.user.id,
+          ]
+        );
+        updatedCount += 1;
+      }
+    }
+
+    await connection.commit();
+    const payload = await fetchDistribusiBebanPayload(
+      jurusan,
+      academicYear,
+      semester
+    );
+
+    return res.json({
+      status: 'success',
+      message:
+        updatedCount > 0
+          ? `Rekomendasi sistem berhasil diterapkan pada ${updatedCount} slot kelas dan tersimpan di database!`
+          : 'Seluruh slot Kelas E pada tampilan ini sudah terisi.',
+      updatedCount,
+      ...payload,
+    });
+  } catch (error) {
+    if (connection) {
+      try {
+        await connection.rollback();
+      } catch {
+        // ignore
+      }
+    }
+    console.error('applyDistribusiRecommendation error:', error);
+    return res.status(500).json({
+      status: 'error',
+      message: 'Gagal menerapkan rekomendasi sistem.',
+    });
+  } finally {
+    if (connection) connection.release();
+  }
+};
+
+const importDistribusiExcel = async (req, res) => {
+  const academicYear = String(req.body?.academicYear || '2026/2027').trim();
+  const semester = VALID_SEMESTERS.includes(req.body?.semester)
+    ? req.body.semester
+    : 'Ganjil';
+  const validItems = Array.isArray(req.body?.validItems)
+    ? req.body.validItems
+    : [];
+  const allowOverwrite = Boolean(req.body?.allowOverwrite);
+
+  if (validItems.length === 0) {
+    return res.status(400).json({
+      status: 'error',
+      message: 'Tidak ada data distribusi beban yang valid untuk diimpor.',
+    });
+  }
+
+  let connection;
+  try {
+    await ensureSekjurSchema();
+    const jurusan = await resolveSekjurJurusan(req.user);
+    const snapshot = await fetchDistribusiBebanPayload(
+      jurusan,
+      academicYear,
+      semester
+    );
+
+    const courseById = new Map(snapshot.courses.map((c) => [c.id, c]));
+    const courseByCode = new Map(
+      snapshot.courses.map((c) => [String(c.code).toUpperCase(), c])
+    );
+    const lecturerByCode = new Map(snapshot.lecturers.map((l) => [l.code, l]));
+
+    connection = await pool.getConnection();
+    await connection.beginTransaction();
+
+    let appliedSlots = 0;
+    let skippedConflicts = 0;
+
+    for (const item of validItems) {
+      const course =
+        courseById.get(Number(item.courseId)) ||
+        courseByCode.get(String(item.code || '').trim().toUpperCase());
+      if (!course) continue;
+
+      const hasTeori = course.teoriKelas + course.teoriOnline > 0;
+      const hasPraktik = course.praktikJam > 0;
+
+      // Koordinator
+      let nextKoordCode = null;
+      if (item.koordinatorNew) {
+        nextKoordCode = item.koordinatorNew;
+      } else if (item.koordinatorConflict) {
+        if (allowOverwrite) {
+          nextKoordCode = item.koordinatorConflict.incoming;
+        } else {
+          skippedConflicts += 1;
+        }
+      }
+
+      if (nextKoordCode) {
+        const matchedLect = lecturerByCode.get(nextKoordCode);
+        if (matchedLect) {
+          await connection.query(
+            `INSERT INTO distribusi_koordinator
+               (course_id, academic_year, semester, lecturer_user_id, lecturer_code, updated_by)
+             VALUES (?, ?, ?, ?, ?, ?)
+             ON DUPLICATE KEY UPDATE
+               lecturer_user_id = VALUES(lecturer_user_id),
+               lecturer_code = VALUES(lecturer_code),
+               updated_by = VALUES(updated_by)`,
+            [
+              course.id,
+              academicYear,
+              semester,
+              matchedLect.id,
+              matchedLect.code,
+              req.user.id,
+            ]
+          );
+          appliedSlots += 1;
+        }
+      }
+
+      // New + conflict slots
+      const processSlot = async (classKey, slotType, lecturerCode) => {
+        if (!VALID_CLASS_KEYS.includes(classKey)) return;
+        if (slotType === 'teori' && !hasTeori) return;
+        if (slotType === 'praktik' && !hasPraktik) return;
+
+        const matchedLect = lecturerByCode.get(lecturerCode);
+        if (!matchedLect) return;
+
+        const existingRoomId =
+          course.classes?.[classKey]?.[
+            slotType === 'teori' ? 'teoriRoomId' : 'praktikRoomId'
+          ] || null;
+
+        await connection.query(
+          `INSERT INTO distribusi_beban_slot
+             (course_id, academic_year, semester, class_key, slot_type, lecturer_user_id, lecturer_code, room_id, updated_by)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON DUPLICATE KEY UPDATE
+             lecturer_user_id = VALUES(lecturer_user_id),
+             lecturer_code = VALUES(lecturer_code),
+             updated_by = VALUES(updated_by)`,
+          [
+            course.id,
+            academicYear,
+            semester,
+            classKey,
+            slotType,
+            matchedLect.id,
+            matchedLect.code,
+            existingRoomId,
+            req.user.id,
+          ]
+        );
+        appliedSlots += 1;
+      };
+
+      for (const slot of item.newSlots || []) {
+        await processSlot(slot.classKey, slot.slotType, slot.lecturerCode);
+      }
+
+      for (const slot of item.conflictSlots || []) {
+        if (allowOverwrite) {
+          await processSlot(slot.classKey, slot.slotType, slot.incoming);
+        } else {
+          skippedConflicts += 1;
+        }
+      }
+    }
+
+    await connection.commit();
+    const payload = await fetchDistribusiBebanPayload(
+      jurusan,
+      academicYear,
+      semester
+    );
+
+    return res.json({
+      status: 'success',
+      appliedSlots,
+      skippedConflicts,
+      ...payload,
+    });
+  } catch (error) {
+    if (connection) {
+      try {
+        await connection.rollback();
+      } catch {
+        // ignore
+      }
+    }
+    console.error('importDistribusiExcel error:', error);
+    return res.status(500).json({
+      status: 'error',
+      message: 'Gagal mengimpor distribusi beban pengajar ke database.',
+    });
+  } finally {
+    if (connection) connection.release();
   }
 };
 
@@ -442,4 +2214,19 @@ module.exports = {
   createTuUser,
   updateTuUserStatus,
   setActiveTuUser,
+  getProdiKpsList,
+  createProdiItem,
+  updateProdiKps,
+  importProdiItems,
+  getDosenWaliData,
+  assignDosenWali,
+  removeDosenWali,
+  importDosenWaliItems,
+  getDistribusiBeban,
+  saveDistribusiKoordinator,
+  saveDistribusiSlot,
+  saveDistribusiDraft,
+  submitDistribusiToKajur,
+  applyDistribusiRecommendation,
+  importDistribusiExcel,
 };

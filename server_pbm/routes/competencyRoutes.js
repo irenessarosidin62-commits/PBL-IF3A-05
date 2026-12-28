@@ -12,6 +12,8 @@ const { verifyToken, requireRole } = require('../middleware/authMiddleware');
 
 const router = express.Router();
 
+router.get('/recap', verifyToken, requireRole('Tata Usaha', 'Sekjur', 'Kajur'), getRecap);
+
 router.use(verifyToken, requireRole('Tata Usaha'));
 
 router.get('/kps-courses', getKpsCourses);
@@ -20,6 +22,5 @@ router.post('/forms', createForm);
 router.put('/forms/:id', updateForm);
 router.patch('/forms/:id/publish', publishForm);
 router.delete('/forms/:id', deleteForm);
-router.get('/recap', getRecap);
 
 module.exports = router;
