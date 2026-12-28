@@ -12,9 +12,13 @@ const KajurFilterBar = ({
   onSemesterChange,
   selectedProdi,
   onProdiChange,
-  jurusan = 'Teknik Informatika'
+  jurusan = 'Teknik Informatika',
+  includeAllProdi = false
 }) => {
-  const prodiOptions = getProdiByJurusan(jurusan);
+  const baseProdiList = getProdiByJurusan(jurusan);
+  const prodiOptions = includeAllProdi
+    ? ['Semua Prodi', ...baseProdiList]
+    : baseProdiList;
   const [openDropdown, setOpenDropdown] = useState(null); // 'tahun' | 'semester' | 'prodi' | null
   const filterRef = useRef(null);
 

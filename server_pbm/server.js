@@ -9,6 +9,7 @@ const competencyRoutes = require('./routes/competencyRoutes');
 const laboranRoutes = require('./routes/laboranRoutes');
 const dosenRoutes = require('./routes/dosenRoutes');
 const sekjurRoutes = require('./routes/sekjurRoutes');
+const kajurRoutes = require('./routes/kajurRoutes');
 const kpsRoutes = require('./routes/kpsRoutes');
 
 const app = express();
@@ -61,6 +62,7 @@ app.use('/api/competency', competencyRoutes);
 app.use('/api/laboran', laboranRoutes);
 app.use('/api/dosen', dosenRoutes);
 app.use('/api/sekjur', sekjurRoutes);
+app.use('/api/kajur', kajurRoutes);
 app.use('/api/kps', kpsRoutes);
 
 app.listen(PORT, () => {

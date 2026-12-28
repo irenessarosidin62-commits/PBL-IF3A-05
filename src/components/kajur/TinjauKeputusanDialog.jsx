@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import {
   X,
   AlertTriangle,
@@ -36,7 +37,13 @@ const buildInitialFormState = (course) => {
   };
 };
 
-const TinjauKeputusanDialog = ({ isOpen, course, onClose, onSave }) => {
+const TinjauKeputusanDialog = ({
+  isOpen,
+  course,
+  lecturerNameMap = KAJUR_LECTURER_NAMES,
+  onClose,
+  onSave
+}) => {
   const [formState, setFormState] = useState(() => buildInitialFormState(course));
   const [errorMessage, setErrorMessage] = useState('');
   const [prevCourseKey, setPrevCourseKey] = useState(
@@ -111,7 +118,7 @@ const TinjauKeputusanDialog = ({ isOpen, course, onClose, onSave }) => {
     onSave(course, payload);
   };
 
-  return (
+  const modalContent = (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[#0A2352]/60 animate-in fade-in"
       role="dialog"
@@ -191,7 +198,11 @@ const TinjauKeputusanDialog = ({ isOpen, course, onClose, onSave }) => {
                   {course.ditugaskanSekjur.map((code) => (
                     <span
                       key={code}
-                      title={KAJUR_LECTURER_NAMES[code] || code}
+                      title={
+                        lecturerNameMap[code] ||
+                        KAJUR_LECTURER_NAMES[code] ||
+                        code
+                      }
                       className="inline-flex items-center px-2 py-0.5 rounded-[6px] bg-[#EEF2FF] border border-[#CBD5E1] text-[#0A2352] font-semibold text-[11.5px]"
                     >
                       {code}
@@ -489,6 +500,10 @@ const TinjauKeputusanDialog = ({ isOpen, course, onClose, onSave }) => {
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined'
+    ? createPortal(modalContent, document.body)
+    : modalContent;
 };
 
 export default TinjauKeputusanDialog;

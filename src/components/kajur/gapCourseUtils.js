@@ -1,5 +1,7 @@
 import * as XLSX from 'xlsx';
 
+export const KAJUR_CLASS_KEYS = ['A', 'B', 'C', 'D', 'E'];
+
 export const KAJUR_GAP_DECISION_STORAGE_KEY = 'siap_pbm_kajur_gap_keputusan_v2';
 export const KAJUR_DEVELOPMENT_REC_STORAGE_KEY = 'siap_pbm_kajur_rekomendasi_pengembangan_v1';
 export const SEKJUR_FEEDBACK_STORAGE_KEY = 'siap_pbm_sekjur_feedback_kajur_v1';
@@ -363,6 +365,151 @@ export const loadDevelopmentRecommendations = () => {
   return buildDevelopmentRecommendations(loadStoredKajurDecisions());
 };
 
+export const mergeLiveCoursesWithDecisions = ({
+  courses = [],
+  rooms = [],
+  decisionsMap = {}
+}) => {
+  const roomById = new Map(rooms.map((r) => [Number(r.id), r]));
+
+  return courses.map((course, idx) => {
+    const hasTeori =
+      Number(course.teoriKelas || 0) + Number(course.teoriOnline || 0) > 0;
+    const hasPraktik = Number(course.praktikJam || 0) > 0;
+
+    const assignedSet = new Set();
+    const classesView = {};
+    let issueRoomsCount = 0;
+    let missingRoomSlotsCount = 0;
+
+    KAJUR_CLASS_KEYS.forEach((clsKey) => {
+      const slot = course.classes?.[clsKey] || {};
+      const teoriCode = hasTeori ? slot.teori || null : null;
+      const praktikCode = hasPraktik ? slot.praktik || null : null;
+
+      if (teoriCode) assignedSet.add(teoriCode);
+      if (praktikCode) assignedSet.add(praktikCode);
+
+      const teoriRoom =
+        hasTeori && slot.teoriRoomId
+          ? roomById.get(Number(slot.teoriRoomId)) || null
+          : null;
+      const praktikRoom =
+        hasPraktik && slot.praktikRoomId
+          ? roomById.get(Number(slot.praktikRoomId)) || null
+          : null;
+
+      if (hasTeori) {
+        if (!teoriRoom) {
+          missingRoomSlotsCount += 1;
+        } else if (teoriRoom.status === 'bermasalah' || teoriRoom.status === 'rusak') {
+          issueRoomsCount += 1;
+        }
+      }
+
+      if (hasPraktik) {
+        if (!praktikRoom) {
+          missingRoomSlotsCount += 1;
+        } else if (praktikRoom.status === 'bermasalah' || praktikRoom.status === 'rusak') {
+          issueRoomsCount += 1;
+        }
+      }
+
+      classesView[clsKey] = {
+        teori: teoriCode,
+        praktik: praktikCode,
+        teoriRoom,
+        praktikRoom
+      };
+    });
+
+    const assigned = Array.from(assignedSet);
+    const dosenKompeten = Number(course.dosenKompeten ?? 0);
+    const gapStatus = dosenKompeten > 0 ? 'Cukup' : 'Kurang';
+
+    const storedEntry = decisionsMap[course.code];
+    let keputusan = KAJUR_DECISION_STATUS.MENUNGGU_KEPUTUSAN;
+    let decisionDetail = null;
+    let revisionHistory = null;
+
+    if (assigned.length === 0) {
+      keputusan = KAJUR_DECISION_STATUS.MENUNGGU_SEKJUR;
+    } else if (storedEntry && VALID_REVIEW_STATUSES.has(storedEntry.status)) {
+      const sekjurChangedAfterRejection =
+        storedEntry.status === KAJUR_DECISION_STATUS.DITOLAK_KAJUR &&
+        Array.isArray(storedEntry.assignedLecturers) &&
+        storedEntry.assignedLecturers.length > 0 &&
+        !areAssignmentsSame(storedEntry.assignedLecturers, assigned);
+
+      if (sekjurChangedAfterRejection) {
+        keputusan = KAJUR_DECISION_STATUS.MENUNGGU_KEPUTUSAN;
+        revisionHistory = storedEntry;
+      } else {
+        keputusan = storedEntry.status;
+        decisionDetail = storedEntry;
+      }
+    }
+
+    let roomStatusInfo;
+    if (!hasTeori && !hasPraktik) {
+      roomStatusInfo = { variant: 'na', label: 'Tidak perlu ruang' };
+    } else if (issueRoomsCount > 0) {
+      roomStatusInfo = {
+        variant: 'issue',
+        label: `${issueRoomsCount} ruang bermasalah`
+      };
+    } else if (missingRoomSlotsCount > 0) {
+      roomStatusInfo = {
+        variant: 'missing',
+        label: `${missingRoomSlotsCount} slot belum dipilih`
+      };
+    } else {
+      roomStatusInfo = { variant: 'complete', label: 'Semua terisi' };
+    }
+
+    return {
+      id: course.id,
+      no: idx + 1,
+      code: course.code,
+      mataKuliah: course.name,
+      description: course.description || '',
+      prodi: course.prodi,
+      semester: course.semester,
+      sks: course.sks,
+      sesiTeori: course.sesiTeori ?? course.sksTeori ?? 0,
+      sesiPraktik: course.sesiPraktik ?? course.sksPraktikum ?? 0,
+      teoriLuring: course.teoriLuring ?? course.teoriKelas ?? 0,
+      teoriDaring: course.teoriDaring ?? course.teoriOnline ?? 0,
+      praktikLuring: course.praktikLuring ?? course.sksPraktikum ?? 0,
+      praktikDaring: course.praktikDaring ?? 0,
+      peserta: course.peserta ?? 90,
+      kelasTeoriLuring: course.kelasTeoriLuring ?? 3,
+      kelasPraktikLuring: course.kelasPraktikLuring ?? 3,
+      peralatan: course.peralatan || '',
+      koord: course.koord || null,
+      koordinator: course.koord || null,
+      pengajar: assigned.join(', ') || null,
+      hasTeori,
+      hasPraktik,
+      classes: classesView,
+      dosenKompeten,
+      kandidatRekomendasi: Number(course.kandidatRekomendasi ?? dosenKompeten),
+      ditugaskanSekjur: assigned,
+      kebutuhanRuang: hasPraktik ? 'Laboratorium / Workspace' : 'Ruang Kelas',
+      ruangTersedia: rooms.filter((r) => !r.isBroken).length,
+      issueRoomsCount,
+      missingRoomSlotsCount,
+      roomStatusInfo,
+      status: gapStatus,
+      keputusan,
+      decisionDetail,
+      revisionHistory,
+      diLuarKompetensi: dosenKompeten === 0 && assigned.length > 0,
+      needsCompetencyWarning: gapStatus === 'Kurang' || dosenKompeten === 0
+    };
+  });
+};
+
 export const mergeGapCoursesWithAssignmentsAndDecisions = (
   decisionsMap = {},
   sekjurMap = readSekjurAssignedLecturersMap()
@@ -406,7 +553,10 @@ export const mergeGapCoursesWithAssignmentsAndDecisions = (
     };
   });
 
-export const buildLecturerRecapFromGapCourses = (courses = []) => {
+export const buildLecturerRecapFromGapCourses = (
+  courses = [],
+  lecturerNameMap = KAJUR_LECTURER_NAMES
+) => {
   const map = new Map();
 
   courses.forEach((course) => {
@@ -415,7 +565,7 @@ export const buildLecturerRecapFromGapCourses = (courses = []) => {
       if (!map.has(code)) {
         map.set(code, {
           code,
-          name: KAJUR_LECTURER_NAMES[code] || code,
+          name: lecturerNameMap[code] || KAJUR_LECTURER_NAMES[code] || code,
           courses: [],
           totalSks: 0,
           hasOutOfCompetency: false,
@@ -459,20 +609,34 @@ export const buildLecturerRecapFromGapCourses = (courses = []) => {
 };
 
 export const exportGapAnalysisToExcel = (courseRows = [], lecturerRows = []) => {
+  const formatClassCell = (clsData, hasTeori, hasPraktik) => {
+    if (!clsData) return '-';
+    const parts = [];
+    if (hasTeori) {
+      const r = clsData.teoriRoom ? `${clsData.teoriRoom.code} (${clsData.teoriRoom.capacity})` : 'Belum';
+      parts.push(`T: ${clsData.teori || 'Belum'} / ${r}`);
+    }
+    if (hasPraktik) {
+      const r = clsData.praktikRoom ? `${clsData.praktikRoom.code} (${clsData.praktikRoom.capacity})` : 'Belum';
+      parts.push(`P: ${clsData.praktik || 'Belum'} / ${r}`);
+    }
+    return parts.join('; ') || '-';
+  };
+
   const courseExport = courseRows.map((c, idx) => ({
     'No.': idx + 1,
     'Kode MK': c.code,
     'Mata Kuliah': c.mataKuliah,
     'Semester': c.semester,
     'SKS': c.sks,
+    'Kelas A': formatClassCell(c.classes?.A, c.hasTeori, c.hasPraktik),
+    'Kelas B': formatClassCell(c.classes?.B, c.hasTeori, c.hasPraktik),
+    'Kelas C': formatClassCell(c.classes?.C, c.hasTeori, c.hasPraktik),
+    'Kelas D': formatClassCell(c.classes?.D, c.hasTeori, c.hasPraktik),
+    'Kelas E': formatClassCell(c.classes?.E, c.hasTeori, c.hasPraktik),
     'Dosen Kompeten': `${c.dosenKompeten} Dosen`,
-    'Rekomendasi Sistem':
-      c.kandidatRekomendasi > 0 ? `${c.kandidatRekomendasi} kandidat` : 'Tidak ada kandidat',
-    'Ditugaskan Sekjur':
-      c.ditugaskanSekjur.length > 0 ? c.ditugaskanSekjur.join(', ') : 'Belum ditugaskan',
-    'Keterangan Kompetensi': c.diLuarKompetensi ? 'Di luar kompetensi' : 'Sesuai kompetensi',
-    'Ruang': `${c.kebutuhanRuang} • ${c.ruangTersedia}`,
-    'Status Gap': c.status,
+    'Status Kompeten': c.status,
+    'Status Ruang': c.roomStatusInfo?.label || `${c.kebutuhanRuang} • ${c.ruangTersedia}`,
     'Keputusan Kajur': formatKeputusanLabel(c.keputusan),
     'Alasan / Catatan / Rekomendasi': getDecisionSummaryText(c.decisionDetail) || '-'
   }));
@@ -481,15 +645,17 @@ export const exportGapAnalysisToExcel = (courseRows = [], lecturerRows = []) => 
   wsCourses['!cols'] = [
     { wch: 6 },
     { wch: 11 },
-    { wch: 34 },
+    { wch: 32 },
     { wch: 10 },
     { wch: 8 },
-    { wch: 16 },
-    { wch: 22 },
     { wch: 24 },
-    { wch: 20 },
-    { wch: 20 },
-    { wch: 12 },
+    { wch: 24 },
+    { wch: 24 },
+    { wch: 24 },
+    { wch: 24 },
+    { wch: 15 },
+    { wch: 14 },
+    { wch: 22 },
     { wch: 28 },
     { wch: 42 }
   ];

@@ -264,18 +264,30 @@ const fetchActiveLecturersForJurusan = async (dbConn, jurusan) => {
     deduped.push(row);
   }
 
+  const sortedRows = [...deduped].sort((a, b) => a.name.localeCompare(b.name));
   const usedCodes = new Set();
-  return deduped
-    .sort((a, b) => a.name.localeCompare(b.name))
-    .map((row) => ({
-      id: row.id,
-      code: buildUniqueLecturerCode(row.name, usedCodes),
-      name: row.name,
-      nip: row.nik || row.nip || '',
-      role: row.role,
-      homeProdi: row.prodi || `D3 ${jurusan}`,
-      status: row.status,
-    }));
+  const codeByRowId = new Map();
+
+  // Pass 1: assign known canonical lecturer codes first so they are never hijacked
+  for (const row of sortedRows) {
+    const cleaned = stripAcademicTitles(row.name).toLowerCase();
+    const known = KNOWN_LECTURER_CODES[cleaned];
+    if (known && !usedCodes.has(known)) {
+      usedCodes.add(known);
+      codeByRowId.set(row.id, known);
+    }
+  }
+
+  // Pass 2: assign unique generated codes to remaining lecturers
+  return sortedRows.map((row) => ({
+    id: row.id,
+    code: codeByRowId.get(row.id) || buildUniqueLecturerCode(row.name, usedCodes),
+    name: row.name,
+    nip: row.nik || row.nip || '',
+    role: row.role,
+    homeProdi: row.prodi || `D3 ${jurusan}`,
+    status: row.status,
+  }));
 };
 
 // ============================================================================
@@ -1271,8 +1283,9 @@ const fetchDistribusiBebanPayload = async (jurusan, academicYear, semester) => {
 
   // 4. Courses from mata_kuliah table
   const [courseRows] = await pool.query(
-    `SELECT id, code, name, semester, sks, sesi_teori, sesi_praktik,
+    `SELECT id, code, name, description, semester, sks, sesi_teori, sesi_praktik,
             teori_luring, teori_daring, praktik_luring, praktik_daring,
+            peserta, kelas_teori_luring, kelas_praktik_luring, peralatan,
             prodi, jurusan, academic_year, curriculum
      FROM mata_kuliah
      WHERE jurusan = ?
@@ -1365,21 +1378,43 @@ const fetchDistribusiBebanPayload = async (jurusan, academicYear, semester) => {
     const praktikJam = Number(row.praktik_luring ?? sksPraktikum) * 2 + Number(row.praktik_daring || 0) * 2;
     const savedKoord = koordByCourseId.get(row.id);
 
-    // Find top competent lecturer for this course
-    const matchingScores = compRows.filter(
-      (c) =>
-        String(c.course_name || '').trim().toLowerCase() ===
-        String(row.name || '').trim().toLowerCase()
-    );
-    const bestScoreRow = matchingScores[0] || null;
-    const bestLect = bestScoreRow
-      ? lecturers.find(
-          (l) =>
-            String(l.nip) === String(bestScoreRow.lecturer_nip) ||
-            stripAcademicTitles(l.name).toLowerCase() ===
-              stripAcademicTitles(bestScoreRow.lecturer_name).toLowerCase()
-        )
-      : null;
+    // Rank competent lecturers for this course from nilai_kompetensi_pengajar (ordered by score DESC)
+    const normalizedCourseName = String(row.name || '').trim().toLowerCase();
+    const matchingScores = compRows.filter((c) => {
+      const cName = String(c.course_name || '').trim().toLowerCase();
+      return (
+        cName === normalizedCourseName ||
+        (normalizedCourseName.includes('pilihan') && cName.includes('pilihan'))
+      );
+    });
+    // Prefer scores from the exact same prodi first while keeping score DESC order
+    matchingScores.sort((a, b) => {
+      const aSameProdi = String(a.prodi || '').trim() === String(row.prodi || '').trim() ? 1 : 0;
+      const bSameProdi = String(b.prodi || '').trim() === String(row.prodi || '').trim() ? 1 : 0;
+      if (Number(b.score) !== Number(a.score)) return Number(b.score) - Number(a.score);
+      return bSameProdi - aSameProdi;
+    });
+
+    const recommendedCandidates = [];
+    const seenRecIds = new Set();
+    for (const sRow of matchingScores) {
+      const matched = lecturers.find(
+        (l) =>
+          String(l.nip) === String(sRow.lecturer_nip) ||
+          stripAcademicTitles(l.name).toLowerCase() ===
+            stripAcademicTitles(sRow.lecturer_name).toLowerCase()
+      );
+      if (matched && !seenRecIds.has(matched.id)) {
+        seenRecIds.add(matched.id);
+        recommendedCandidates.push({
+          id: matched.id,
+          code: matched.code,
+          score: Number(sRow.score),
+        });
+      }
+    }
+
+    const bestLect = recommendedCandidates[0] || null;
 
     const classes = slotsByCourseId.get(row.id) || emptyClassSlotMap();
 
@@ -1399,6 +1434,10 @@ const fetchDistribusiBebanPayload = async (jurusan, academicYear, semester) => {
       }
     }
 
+    const strongCompetentCount = recommendedCandidates.filter(
+      (c) => c.score >= 3
+    ).length;
+
     return {
       id: row.id,
       prodi: row.prodi,
@@ -1408,16 +1447,30 @@ const fetchDistribusiBebanPayload = async (jurusan, academicYear, semester) => {
       semester: Number(row.semester),
       code: row.code,
       name: row.name,
+      description: row.description || '',
       sks: Number(row.sks) || sksTeori + sksPraktikum,
       sksTeori,
       sksPraktikum,
+      sesiTeori: sksTeori,
+      sesiPraktik: sksPraktikum,
+      teoriLuring: Number(row.teori_luring ?? sksTeori),
+      teoriDaring: Number(row.teori_daring || 0),
+      praktikLuring: Number(row.praktik_luring ?? sksPraktikum),
+      praktikDaring: Number(row.praktik_daring || 0),
+      peserta: Number(row.peserta ?? 90),
+      kelasTeoriLuring: Number(row.kelas_teori_luring ?? 3),
+      kelasPraktikLuring: Number(row.kelas_praktik_luring ?? 3),
+      peralatan: row.peralatan || '',
       teoriKelas,
       teoriOnline,
       praktikJam,
       koord: savedKoord?.code || null,
       koordUserId: savedKoord?.userId || null,
       classes,
+      dosenKompeten: strongCompetentCount,
+      kandidatRekomendasi: strongCompetentCount,
       recommendedCode: bestLect?.code || savedKoord?.code || null,
+      recommendedCandidates,
     };
   });
 
@@ -1925,6 +1978,35 @@ const applyDistribusiRecommendation = async (req, res) => {
     }
 
     const lecturerByCode = new Map(snapshot.lecturers.map((l) => [l.code, l]));
+
+    // Track current slot load per lecturer so recommendations balance workload fairly
+    const lecturerSlotLoad = new Map(snapshot.lecturers.map((l) => [l.code, 0]));
+    for (const course of snapshot.courses) {
+      for (const clsKey of VALID_CLASS_KEYS) {
+        const clsData = course.classes?.[clsKey] || {};
+        if (clsData.teori && lecturerSlotLoad.has(clsData.teori)) {
+          lecturerSlotLoad.set(clsData.teori, lecturerSlotLoad.get(clsData.teori) + 1);
+        }
+        if (clsData.praktik && lecturerSlotLoad.has(clsData.praktik)) {
+          lecturerSlotLoad.set(clsData.praktik, lecturerSlotLoad.get(clsData.praktik) + 1);
+        }
+      }
+    }
+
+    const pickLowestLoadCandidate = (poolCodes) => {
+      if (!poolCodes || poolCodes.length === 0) return null;
+      let chosen = poolCodes[0];
+      let minLoad = lecturerSlotLoad.get(chosen) ?? 0;
+      for (const code of poolCodes) {
+        const load = lecturerSlotLoad.get(code) ?? 0;
+        if (load < minLoad) {
+          minLoad = load;
+          chosen = code;
+        }
+      }
+      return chosen;
+    };
+
     connection = await pool.getConnection();
     await connection.beginTransaction();
 
@@ -1933,79 +2015,131 @@ const applyDistribusiRecommendation = async (req, res) => {
     for (const course of targetCourses) {
       const hasTeori = course.teoriKelas + course.teoriOnline > 0;
       const hasPraktik = course.praktikJam > 0;
-      const fallbackCode =
-        course.recommendedCode ||
-        course.koord ||
-        snapshot.lecturers[0]?.code ||
-        null;
-      const matchedLect = fallbackCode ? lecturerByCode.get(fallbackCode) : null;
 
-      if (!matchedLect) continue;
+      // Priority 1: Competent lecturers (score >= 3) from rekap kompetensi, else any scored candidate
+      const scored = Array.isArray(course.recommendedCandidates)
+        ? course.recommendedCandidates
+        : [];
+      const strongCandidates = scored.filter((c) => c.score >= 3);
+      const competentPool =
+        strongCandidates.length > 0
+          ? strongCandidates.map((c) => c.code)
+          : scored.map((c) => c.code);
 
-      // Also assign koordinator if empty
-      if (!course.koord) {
-        await connection.query(
-          `INSERT INTO distribusi_koordinator
-             (course_id, academic_year, semester, lecturer_user_id, lecturer_code, updated_by)
-           VALUES (?, ?, ?, ?, ?, ?)
-           ON DUPLICATE KEY UPDATE
-             lecturer_user_id = VALUES(lecturer_user_id),
-             lecturer_code = VALUES(lecturer_code),
-             updated_by = VALUES(updated_by)`,
-          [
-            course.id,
-            academicYear,
-            semester,
-            matchedLect.id,
-            matchedLect.code,
-            req.user.id,
-          ]
-        );
+      // Fallback pool: active lecturers matching homeProdi or all active lecturers in jurusan
+      const prodiLectCodes = snapshot.lecturers
+        .filter((l) => String(l.homeProdi || '').trim() === String(course.prodi || '').trim())
+        .map((l) => l.code);
+      const allLectCodes = snapshot.lecturers.map((l) => l.code);
+      const candidatePool =
+        competentPool.length > 0
+          ? competentPool
+          : prodiLectCodes.length > 0
+            ? prodiLectCodes
+            : allLectCodes;
+
+      // 1. Assign Koordinator if empty (top competent lecturer or current koord or lowest load)
+      let currentKoordCode = course.koord;
+      if (!currentKoordCode) {
+        const koordCandidateCode =
+          competentPool[0] || pickLowestLoadCandidate(candidatePool);
+        const matchedKoord = koordCandidateCode
+          ? lecturerByCode.get(koordCandidateCode)
+          : null;
+        if (matchedKoord) {
+          await connection.query(
+            `INSERT INTO distribusi_koordinator
+               (course_id, academic_year, semester, lecturer_user_id, lecturer_code, updated_by)
+             VALUES (?, ?, ?, ?, ?, ?)
+             ON DUPLICATE KEY UPDATE
+               lecturer_user_id = VALUES(lecturer_user_id),
+               lecturer_code = VALUES(lecturer_code),
+               updated_by = VALUES(updated_by)`,
+            [
+              course.id,
+              academicYear,
+              semester,
+              matchedKoord.id,
+              matchedKoord.code,
+              req.user.id,
+            ]
+          );
+          currentKoordCode = matchedKoord.code;
+          updatedCount += 1;
+        }
       }
 
-      const clsE = course.classes?.E || {};
-      if (hasTeori && !clsE.teori) {
-        await connection.query(
-          `INSERT INTO distribusi_beban_slot
-             (course_id, academic_year, semester, class_key, slot_type, lecturer_user_id, lecturer_code, room_id, updated_by)
-           VALUES (?, ?, ?, 'E', 'teori', ?, ?, ?, ?)
-           ON DUPLICATE KEY UPDATE
-             lecturer_user_id = VALUES(lecturer_user_id),
-             lecturer_code = VALUES(lecturer_code),
-             updated_by = VALUES(updated_by)`,
-          [
-            course.id,
-            academicYear,
-            semester,
-            matchedLect.id,
-            matchedLect.code,
-            clsE.teoriRoomId || null,
-            req.user.id,
-          ]
-        );
-        updatedCount += 1;
-      }
+      // 2. Fill all empty Teori and Praktikum slots across every class (A, B, C, D, E, Batamindo)
+      for (const clsKey of VALID_CLASS_KEYS) {
+        const clsData = course.classes?.[clsKey] || {};
 
-      if (hasPraktik && !clsE.praktik) {
-        await connection.query(
-          `INSERT INTO distribusi_beban_slot
-             (course_id, academic_year, semester, class_key, slot_type, lecturer_user_id, lecturer_code, room_id, updated_by)
-           VALUES (?, ?, ?, 'E', 'praktik', ?, ?, ?, ?)
-           ON DUPLICATE KEY UPDATE
-             lecturer_user_id = VALUES(lecturer_user_id),
-             lecturer_code = VALUES(lecturer_code),
-             updated_by = VALUES(updated_by)`,
-          [
-            course.id,
-            academicYear,
-            semester,
-            matchedLect.id,
-            matchedLect.code,
-            clsE.praktikRoomId || null,
-            req.user.id,
-          ]
-        );
-        updatedCount += 1;
+        if (hasTeori && !clsData.teori) {
+          const chosenCode =
+            pickLowestLoadCandidate(
+              competentPool.length > 0 ? competentPool : candidatePool
+            ) || currentKoordCode;
+          const matchedLect = chosenCode ? lecturerByCode.get(chosenCode) : null;
+          if (matchedLect) {
+            await connection.query(
+              `INSERT INTO distribusi_beban_slot
+                 (course_id, academic_year, semester, class_key, slot_type, lecturer_user_id, lecturer_code, room_id, updated_by)
+               VALUES (?, ?, ?, ?, 'teori', ?, ?, ?, ?)
+               ON DUPLICATE KEY UPDATE
+                 lecturer_user_id = VALUES(lecturer_user_id),
+                 lecturer_code = VALUES(lecturer_code),
+                 updated_by = VALUES(updated_by)`,
+              [
+                course.id,
+                academicYear,
+                semester,
+                clsKey,
+                matchedLect.id,
+                matchedLect.code,
+                clsData.teoriRoomId || null,
+                req.user.id,
+              ]
+            );
+            lecturerSlotLoad.set(
+              matchedLect.code,
+              (lecturerSlotLoad.get(matchedLect.code) || 0) + 1
+            );
+            updatedCount += 1;
+          }
+        }
+
+        if (hasPraktik && !clsData.praktik) {
+          const chosenCode =
+            pickLowestLoadCandidate(
+              competentPool.length > 0 ? competentPool : candidatePool
+            ) || currentKoordCode;
+          const matchedLect = chosenCode ? lecturerByCode.get(chosenCode) : null;
+          if (matchedLect) {
+            await connection.query(
+              `INSERT INTO distribusi_beban_slot
+                 (course_id, academic_year, semester, class_key, slot_type, lecturer_user_id, lecturer_code, room_id, updated_by)
+               VALUES (?, ?, ?, ?, 'praktik', ?, ?, ?, ?)
+               ON DUPLICATE KEY UPDATE
+                 lecturer_user_id = VALUES(lecturer_user_id),
+                 lecturer_code = VALUES(lecturer_code),
+                 updated_by = VALUES(updated_by)`,
+              [
+                course.id,
+                academicYear,
+                semester,
+                clsKey,
+                matchedLect.id,
+                matchedLect.code,
+                clsData.praktikRoomId || null,
+                req.user.id,
+              ]
+            );
+            lecturerSlotLoad.set(
+              matchedLect.code,
+              (lecturerSlotLoad.get(matchedLect.code) || 0) + 1
+            );
+            updatedCount += 1;
+          }
+        }
       }
     }
 
@@ -2020,8 +2154,8 @@ const applyDistribusiRecommendation = async (req, res) => {
       status: 'success',
       message:
         updatedCount > 0
-          ? `Rekomendasi sistem berhasil diterapkan pada ${updatedCount} slot kelas dan tersimpan di database!`
-          : 'Seluruh slot Kelas E pada tampilan ini sudah terisi.',
+          ? `Rekomendasi sistem berdasarkan rekap kompetensi berhasil diterapkan pada ${updatedCount} posisi/slot kosong!`
+          : 'Seluruh koordinator dan slot kelas pada tampilan ini sudah terisi.',
       updatedCount,
       ...payload,
     });
@@ -2209,6 +2343,8 @@ const importDistribusiExcel = async (req, res) => {
 };
 
 module.exports = {
+  resolveSekjurJurusan,
+  fetchDistribusiBebanPayload,
   getTuUsers,
   getTuCandidates,
   createTuUser,

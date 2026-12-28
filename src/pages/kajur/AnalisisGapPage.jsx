@@ -1,8 +1,12 @@
 import React, { useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
-import { extractJurusanFromUnit } from '../../constants/competencyConstants';
+import {
+  extractJurusanFromUnit,
+  getProdiByJurusan
+} from '../../constants/competencyConstants';
 import KajurNavbar from '../../components/kajur/KajurNavbar';
 import KajurSidebar from '../../components/kajur/KajurSidebar';
+import KajurFilterBar from '../../components/kajur/KajurFilterBar';
 import GapSummaryCards from '../../components/kajur/GapSummaryCards';
 import GapCourseTable from '../../components/kajur/GapCourseTable';
 import Toast from '../../components/common/Toast';
@@ -15,6 +19,14 @@ const AnalisisGapPage = () => {
     user?.jurusan || extractJurusanFromUnit(user?.unit || user?.prodi) || 'Teknik Informatika';
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [activeMenu, setActiveMenu] = useState('gap');
+  const [selectedTahun, setSelectedTahun] = useState('2026/2027');
+  const [selectedSemester, setSelectedSemester] = useState('Ganjil');
+  const [selectedProdi, setSelectedProdi] = useState(
+    () =>
+      getProdiByJurusan(
+        user?.jurusan || extractJurusanFromUnit(user?.unit || user?.prodi)
+      )[0] || 'D3 Teknik Informatika'
+  );
   const [toast, setToast] = useState({ show: false, message: '', isError: false });
 
   const showToast = (message, isError = false) => {
@@ -54,6 +66,18 @@ const AnalisisGapPage = () => {
             <PageHeader
               title="Analisis Gap Sumber Daya"
               subtitle={getUserPageSubtitle(user, 'Kepala Jurusan')}
+              actions={
+                <KajurFilterBar
+                  selectedTahun={selectedTahun}
+                  onTahunChange={setSelectedTahun}
+                  selectedSemester={selectedSemester}
+                  onSemesterChange={setSelectedSemester}
+                  selectedProdi={selectedProdi}
+                  onProdiChange={setSelectedProdi}
+                  jurusan={userJurusan}
+                  includeAllProdi
+                />
+              }
             />
 
             <div className="space-y-6">
@@ -61,7 +85,13 @@ const AnalisisGapPage = () => {
               <GapSummaryCards jurusan={userJurusan} />
 
               {/* 2. Rincian per Mata Kuliah Table */}
-              <GapCourseTable jurusan={userJurusan} onExportSuccess={showToast} />
+              <GapCourseTable
+                jurusan={userJurusan}
+                selectedTahun={selectedTahun}
+                selectedSemester={selectedSemester}
+                selectedProdi={selectedProdi}
+                onExportSuccess={showToast}
+              />
             </div>
           </div>
         </main>

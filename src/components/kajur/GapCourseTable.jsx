@@ -1,21 +1,24 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import {
   Info,
   Search,
   ClipboardCheck,
-  AlertTriangle
+  AlertTriangle,
+  Loader2
 } from 'lucide-react';
 import { EksporExcelButton } from '../common/ExcelButton';
 import CourseDetailDialog from './CourseDetailDialog';
 import TinjauKeputusanDialog from './TinjauKeputusanDialog';
+import { fetchKajurAnalisisGap } from '../../services/kajurService';
+import { isSameProdi } from '../sekjur/pemetaanDosenWaliUtils';
 import {
+  KAJUR_CLASS_KEYS,
   KAJUR_DECISION_STATUS,
   KAJUR_DECISION_UPDATED_EVENT,
   KAJUR_LECTURER_NAMES,
   loadStoredKajurDecisions,
   saveStoredKajurDecisions,
-  readSekjurAssignedLecturersMap,
-  mergeGapCoursesWithAssignmentsAndDecisions,
+  mergeLiveCoursesWithDecisions,
   buildLecturerRecapFromGapCourses,
   exportGapAnalysisToExcel,
   formatKeputusanLabel,
@@ -40,7 +43,83 @@ const DECISION_BADGE_STYLES = {
     'bg-[#FEF3C7] text-[#92400E] border border-[#FCD34D]'
 };
 
-const GapCourseTable = ({ jurusan = 'Teknik Informatika', onExportSuccess }) => {
+const ROOM_STATUS_PILL_STYLES = {
+  issue: 'bg-[#FEF3C7] text-[#92400E]',
+  missing: 'bg-[#F1F5F9] text-[#475569]',
+  complete: 'bg-[#DCFCE7] text-[#15803D]',
+  na: 'bg-[#F8FAFC] text-[#94A3B8]'
+};
+
+const ClassSlotRow = ({
+  slotType,
+  lecturerCode,
+  koordCode,
+  room,
+  lecturerNameMap
+}) => {
+  const isTeori = slotType === 'teori';
+  const isKoord = Boolean(lecturerCode && koordCode && lecturerCode === koordCode);
+  const fullName = lecturerNameMap[lecturerCode] || KAJUR_LECTURER_NAMES[lecturerCode] || lecturerCode;
+  const isRoomProblem = room && (room.status === 'bermasalah' || room.status === 'rusak');
+
+  return (
+    <div className="flex items-center gap-1.5 whitespace-nowrap">
+      {/* T / P Pill */}
+      <span
+        className={`w-5 h-5 rounded-[6px] text-[10.5px] font-bold inline-flex items-center justify-center shrink-0 ${
+          isTeori
+            ? 'bg-[#EFF4FF] text-[#1B4FD8]'
+            : 'bg-[#FEF9C3] text-[#92400E]'
+        }`}
+      >
+        {isTeori ? 'T' : 'P'}
+      </span>
+
+      {/* Lecturer Pill */}
+      {lecturerCode ? (
+        <span
+          title={`${lecturerCode} — ${fullName}`}
+          className={`inline-flex items-center justify-center px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
+            isKoord
+              ? 'bg-[#FEF9C3] border-[#FCD34D] text-[#92400E]'
+              : 'bg-[#EFF4FF] border-[#C7D7FE] text-[#1E3A8A]'
+          }`}
+        >
+          {lecturerCode}
+        </span>
+      ) : (
+        <span className="inline-flex items-center justify-center px-2.5 py-0.5 rounded-full border border-dashed border-[#CBD5E1] bg-white text-[#64748B] text-[11px] font-medium">
+          + Belum
+        </span>
+      )}
+
+      {/* Room Pill (from Laboran sarpras) */}
+      {room ? (
+        <span
+          title={`${room.code} — ${room.name} (${room.capacity} orang)`}
+          className={`inline-flex items-center justify-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
+            isRoomProblem
+              ? 'bg-[#FEF3C7] border-[#FCD34D] text-[#92400E]'
+              : 'bg-[#F1F5F9] border-[#CBD5E1] text-[#334155]'
+          }`}
+        >
+          {room.code} · {room.capacity}
+        </span>
+      ) : (
+        <span className="inline-flex items-center justify-center px-2.5 py-0.5 rounded-full border border-dashed border-[#CBD5E1] bg-white text-[#64748B] text-[11px] font-medium">
+          + Belum
+        </span>
+      )}
+    </div>
+  );
+};
+
+const GapCourseTable = ({
+  selectedTahun = '2026/2027',
+  selectedSemester = 'Ganjil',
+  selectedProdi = 'Semua Prodi',
+  onExportSuccess
+}) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [viewMode, setViewMode] = useState(VIEW_MODES.COURSE);
   const [detailCourse, setDetailCourse] = useState(null);
@@ -48,15 +127,57 @@ const GapCourseTable = ({ jurusan = 'Teknik Informatika', onExportSuccess }) => 
   const [decisionsMap, setDecisionsMap] = useState(() =>
     loadStoredKajurDecisions()
   );
-  const [sekjurMap, setSekjurMap] = useState(() =>
-    readSekjurAssignedLecturersMap()
+
+  // Live MySQL data from /api/kajur/analisis-gap (mata_kuliah + Sekjur + Laboran sarpras)
+  const [rawCourses, setRawCourses] = useState([]);
+  const [rooms, setRooms] = useState([]);
+  const [lecturers, setLecturers] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [fetchError, setFetchError] = useState('');
+
+  const loadData = useCallback(
+    async ({ silent = false } = {}) => {
+      if (!silent) setIsLoading(true);
+      try {
+        const data = await fetchKajurAnalisisGap({
+          academicYear: selectedTahun,
+          semester: selectedSemester
+        });
+        setRawCourses(data.courses || []);
+        setRooms(data.rooms || []);
+        setLecturers(data.lecturers || []);
+        setFetchError('');
+      } catch (err) {
+        if (!silent) {
+          setRawCourses([]);
+          setFetchError(
+            err?.message || 'Gagal memuat data analisis gap dari database.'
+          );
+        }
+      } finally {
+        if (!silent) setIsLoading(false);
+      }
+    },
+    [selectedTahun, selectedSemester]
   );
 
-  // Sync automatically if Sekjur updates assignments or decisions change in another tab/view
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
+
+  // Refresh live Sekjur & Laboran data automatically when window regains focus
+  useEffect(() => {
+    const handleFocus = () => {
+      loadData({ silent: true });
+    };
+    window.addEventListener('focus', handleFocus);
+    return () => window.removeEventListener('focus', handleFocus);
+  }, [loadData]);
+
+  // Sync automatically if decisions change in another tab/view
   useEffect(() => {
     const handleSync = () => {
       setDecisionsMap(loadStoredKajurDecisions());
-      setSekjurMap(readSekjurAssignedLecturersMap());
     };
     window.addEventListener('storage', handleSync);
     window.addEventListener(KAJUR_DECISION_UPDATED_EVENT, handleSync);
@@ -66,14 +187,32 @@ const GapCourseTable = ({ jurusan = 'Teknik Informatika', onExportSuccess }) => 
     };
   }, []);
 
-  const allCourses = useMemo(() => {
-    if (jurusan !== 'Teknik Informatika') return [];
-    return mergeGapCoursesWithAssignmentsAndDecisions(decisionsMap, sekjurMap);
-  }, [jurusan, decisionsMap, sekjurMap]);
+  const lecturerNameMap = useMemo(
+    () => ({
+      ...KAJUR_LECTURER_NAMES,
+      ...Object.fromEntries(lecturers.map((l) => [l.code, l.name]))
+    }),
+    [lecturers]
+  );
+
+  const scopedRawCourses = useMemo(() => {
+    if (!selectedProdi || selectedProdi === 'Semua Prodi') return rawCourses;
+    return rawCourses.filter((c) => isSameProdi(c.prodi, selectedProdi));
+  }, [rawCourses, selectedProdi]);
+
+  const allCourses = useMemo(
+    () =>
+      mergeLiveCoursesWithDecisions({
+        courses: scopedRawCourses,
+        rooms,
+        decisionsMap
+      }),
+    [scopedRawCourses, rooms, decisionsMap]
+  );
 
   const lecturerRecap = useMemo(
-    () => buildLecturerRecapFromGapCourses(allCourses),
-    [allCourses]
+    () => buildLecturerRecapFromGapCourses(allCourses, lecturerNameMap),
+    [allCourses, lecturerNameMap]
   );
 
   const filteredCourses = useMemo(() => {
@@ -87,10 +226,10 @@ const GapCourseTable = ({ jurusan = 'Teknik Informatika', onExportSuccess }) => 
         item.ditugaskanSekjur.some(
           (code) =>
             code.toLowerCase().includes(query) ||
-            (KAJUR_LECTURER_NAMES[code] || '').toLowerCase().includes(query)
+            (lecturerNameMap[code] || '').toLowerCase().includes(query)
         )
     );
-  }, [allCourses, searchQuery]);
+  }, [allCourses, searchQuery, lecturerNameMap]);
 
   const filteredLecturers = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
@@ -106,6 +245,36 @@ const GapCourseTable = ({ jurusan = 'Teknik Informatika', onExportSuccess }) => 
         )
     );
   }, [lecturerRecap, searchQuery]);
+
+  // Overall room stats across visible courses for top banner
+  const topRoomSummary = useMemo(() => {
+    const issueRoomIds = new Set();
+    let totalMissingSlots = 0;
+
+    filteredCourses.forEach((course) => {
+      totalMissingSlots += course.missingRoomSlotsCount || 0;
+      KAJUR_CLASS_KEYS.forEach((clsKey) => {
+        const clsData = course.classes?.[clsKey];
+        if (!clsData) return;
+        [clsData.teoriRoom, clsData.praktikRoom].forEach((r) => {
+          if (r && (r.status === 'bermasalah' || r.status === 'rusak')) {
+            issueRoomIds.add(r.id);
+          }
+        });
+      });
+    });
+
+    const fallbackIssueCount =
+      issueRoomIds.size > 0
+        ? issueRoomIds.size
+        : rooms.filter((r) => r.status === 'bermasalah' || r.status === 'rusak')
+            .length;
+
+    return {
+      issueRooms: fallbackIssueCount,
+      missingSlots: totalMissingSlots
+    };
+  }, [filteredCourses, rooms]);
 
   const handleSaveDecision = (course, payload) => {
     const updatedDecisions = {
@@ -129,7 +298,9 @@ const GapCourseTable = ({ jurusan = 'Teknik Informatika', onExportSuccess }) => 
     try {
       exportGapAnalysisToExcel(filteredCourses, filteredLecturers);
       if (onExportSuccess) {
-        onExportSuccess('Data Analisis Gap & Penugasan berhasil diekspor ke Excel.');
+        onExportSuccess(
+          'Data Analisis Gap & Penugasan berhasil diekspor ke Excel.'
+        );
       }
     } catch (error) {
       console.error('Failed to export gap analysis:', error);
@@ -164,9 +335,9 @@ const GapCourseTable = ({ jurusan = 'Teknik Informatika', onExportSuccess }) => 
         )}
 
         {isPendingDecision && item.needsCompetencyWarning && (
-          <p className="inline-flex items-start gap-1 text-[11px] text-[#92400E] leading-snug">
+          <p className="inline-flex items-start gap-1 text-[11px] text-[#B45309] leading-snug">
             <AlertTriangle className="w-3.5 h-3.5 text-[#D97706] shrink-0 mt-0.5" />
-            <span>Belum kompeten, perlu alasan/catatan.</span>
+            <span>Belum kompeten, perlu alasan atau catatan.</span>
           </p>
         )}
 
@@ -216,7 +387,7 @@ const GapCourseTable = ({ jurusan = 'Teknik Informatika', onExportSuccess }) => 
       </div>
 
       {/* Single-Row Toolbar: Search, View Toggle Buttons, Ekspor Excel */}
-      <div className="flex flex-col lg:flex-row lg:items-center gap-3 mb-5">
+      <div className="flex flex-col lg:flex-row lg:items-center gap-3 mb-4">
         <div className="relative flex-1 min-w-[220px]">
           <Search className="w-4 h-4 text-[#94A3B8] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
@@ -257,128 +428,183 @@ const GapCourseTable = ({ jurusan = 'Teknik Informatika', onExportSuccess }) => 
             Per dosen
           </button>
 
-          <EksporExcelButton
-            className="h-[40px]"
-            onClick={handleExport}
-          />
+          <EksporExcelButton className="h-[40px]" onClick={handleExport} />
         </div>
       </div>
 
+      {/* Info Banner Sekjur & Laboran */}
+      {viewMode === VIEW_MODES.COURSE && !isLoading && !fetchError && (
+        <div className="mb-4 bg-[#F5F8FF] border border-[#D8E2F3] rounded-[12px] px-4 py-3 text-[12.5px] text-[#334155] leading-relaxed">
+          Dosen dan ruang dipilih Sekjur. Data ruang diinput Laboran. Anda hanya melihat, dan mengisi keputusan di kolom paling kanan.{' '}
+          <span className="font-semibold text-[#0A2352]">
+            {topRoomSummary.issueRooms} ruang bermasalah,{' '}
+            {topRoomSummary.missingSlots} slot belum dipilih.
+          </span>
+        </div>
+      )}
+
       {/* Table Area */}
-      {viewMode === VIEW_MODES.COURSE ? (
-        <div className="overflow-x-auto border border-[#E2E8F0] rounded-[12px]">
-          <table className="w-full min-w-[980px] border-collapse text-left">
+      {isLoading ? (
+        <div className="py-14 flex flex-col items-center justify-center gap-2.5 border border-[#E2E8F0] rounded-[12px] bg-[#F8FAFD] text-[#51607A]">
+          <Loader2 size={24} className="animate-spin text-[#1B4FD8]" />
+          <p className="text-[13.5px] font-medium">
+            Memuat data penugasan Sekjur dan ruangan Laboran dari database...
+          </p>
+        </div>
+      ) : fetchError ? (
+        <div className="py-10 px-5 text-center border border-[#FECACA] rounded-[12px] bg-[#FEF2F2] text-[#B42318]">
+          <p className="text-[13.5px] font-semibold">{fetchError}</p>
+          <button
+            type="button"
+            onClick={loadData}
+            className="mt-3 h-[36px] px-4 bg-white border border-[#FECACA] hover:bg-[#FEE4E2] text-[#B42318] font-bold text-[12.5px] rounded-[8px] transition-colors cursor-pointer"
+          >
+            Muat Ulang Data
+          </button>
+        </div>
+      ) : viewMode === VIEW_MODES.COURSE ? (
+        <div className="overflow-x-auto border border-[#D8E0EE] rounded-[12px]">
+          <table className="w-full min-w-[1620px] border-collapse text-left">
             <thead>
-              <tr className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[11px] font-bold text-[#64748B] uppercase tracking-wider">
-                <th className="py-3.5 px-4 w-[52px]">No.</th>
+              <tr className="bg-[#0A2352] text-white text-[11px] font-bold uppercase tracking-wider">
+                <th className="py-3.5 px-3.5 w-[54px] text-center">No.</th>
                 <th className="py-3.5 px-4 min-w-[230px]">Mata Kuliah</th>
-                <th className="py-3.5 px-4 min-w-[170px]">Dosen Kompeten</th>
-                <th className="py-3.5 px-4 min-w-[190px]">Ditugaskan Sekjur</th>
-                <th className="py-3.5 px-4 min-w-[150px]">Ruang</th>
-                <th className="py-3.5 px-4 w-[100px] text-center">Status</th>
-                <th className="py-3.5 px-4 min-w-[230px]">Keputusan</th>
+                {KAJUR_CLASS_KEYS.map((clsKey) => (
+                  <th
+                    key={clsKey}
+                    className="py-3.5 px-3 text-center min-w-[215px]"
+                  >
+                    Kelas {clsKey}
+                  </th>
+                ))}
+                <th className="py-3.5 px-3 text-center min-w-[115px]">
+                  Kompeten
+                </th>
+                <th className="py-3.5 px-3 text-center min-w-[155px]">
+                  Status Ruang
+                </th>
+                <th className="py-3.5 px-4 min-w-[225px]">
+                  Keputusan Kajur
+                </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#F1F5F9] bg-white">
+            <tbody className="divide-y divide-[#E2E8F0] bg-white">
               {filteredCourses.length > 0 ? (
-                filteredCourses.map((item) => (
-                  <tr
-                    key={item.id}
-                    className="hover:bg-[#F8FAFC]/80 transition-colors align-top"
-                  >
-                    <td className="py-4 px-4 text-[13px] text-[#51607A] font-medium">
-                      {item.no}
-                    </td>
+                filteredCourses.map((item) => {
+                  const roomPillStyle =
+                    ROOM_STATUS_PILL_STYLES[item.roomStatusInfo?.variant] ||
+                    ROOM_STATUS_PILL_STYLES.missing;
 
-                    <td className="py-4 px-4">
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-[13.5px] font-bold text-[#0F1B33] leading-snug">
-                          {item.mataKuliah}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setDetailCourse({ ...item, name: item.mataKuliah })
-                          }
-                          title={`Detail ${item.mataKuliah}`}
-                          className="p-0.5 rounded-full text-[#64748B] hover:text-[#0A2352] hover:bg-[#EFF6FF] transition-colors shrink-0 cursor-pointer"
-                          aria-label={`Detail mata kuliah ${item.mataKuliah}`}
-                        >
-                          <Info className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                      <div className="text-[12px] text-[#64748B] mt-1">
-                        {item.code} • Semester {item.semester} • {item.sks} SKS
-                      </div>
-                    </td>
+                  return (
+                    <tr
+                      key={item.id}
+                      className="hover:bg-[#F8FAFC]/80 transition-colors align-top"
+                    >
+                      {/* No. */}
+                      <td className="py-4 px-3.5 text-center text-[13px] text-[#51607A] font-medium">
+                        {item.no}
+                      </td>
 
-                    <td className="py-4 px-4">
-                      <div
-                        className={`text-[13px] font-bold ${
-                          item.dosenKompeten === 0
-                            ? 'text-[#DC2626]'
-                            : 'text-[#0F1B33]'
-                        }`}
-                      >
-                        {item.dosenKompeten} Dosen
-                      </div>
-                      <div className="text-[11.5px] text-[#64748B] mt-1 leading-snug">
-                        {item.kandidatRekomendasi > 0
-                          ? `Rekomendasi sistem: ${item.kandidatRekomendasi} kandidat`
-                          : 'Tidak ada kandidat'}
-                      </div>
-                    </td>
-
-                    <td className="py-4 px-4">
-                      {item.ditugaskanSekjur.length > 0 ? (
-                        <div>
-                          <div className="flex flex-wrap gap-1.5">
-                            {item.ditugaskanSekjur.map((code) => (
-                              <span
-                                key={code}
-                                title={KAJUR_LECTURER_NAMES[code] || code}
-                                className="inline-flex items-center px-2 py-0.5 rounded-[6px] bg-[#EEF2FF] border border-[#CBD5E1] text-[#0A2352] font-semibold text-[11.5px]"
-                              >
-                                {code}
-                              </span>
-                            ))}
-                          </div>
-                          {item.diLuarKompetensi && (
-                            <span className="inline-flex items-center mt-1.5 px-2 py-0.5 rounded-[6px] bg-[#FEF3C7] border border-[#FCD34D] text-[#92400E] text-[11px] font-semibold">
-                              Di luar kompetensi
-                            </span>
-                          )}
+                      {/* Mata Kuliah */}
+                      <td className="py-4 px-4">
+                        <div className="flex items-start gap-1.5">
+                          <span className="text-[13.5px] font-bold text-[#0F1B33] leading-snug">
+                            {item.mataKuliah}
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setDetailCourse({ ...item, name: item.mataKuliah });
+                              }}
+                              title={`Detail ${item.mataKuliah}`}
+                              className="inline-flex align-middle ml-1.5 p-0.5 rounded-full text-[#1B4FD8] hover:text-[#0A2352] hover:bg-[#EFF6FF] transition-colors cursor-pointer"
+                              aria-label={`Detail mata kuliah ${item.mataKuliah}`}
+                            >
+                              <Info className="w-3.5 h-3.5" />
+                            </button>
+                          </span>
                         </div>
-                      ) : (
-                        <span className="text-[12.5px] text-[#64748B]">
-                          Belum ditugaskan
+                        <div className="text-[12px] text-[#64748B] mt-1">
+                          {item.code} • Semester {item.semester} • {item.sks} SKS
+                          {item.koord ? ` • Koord: ${item.koord}` : ''}
+                        </div>
+                      </td>
+
+                      {/* Kelas A - E */}
+                      {KAJUR_CLASS_KEYS.map((clsKey) => {
+                        const clsData = item.classes?.[clsKey] || {};
+                        return (
+                          <td key={clsKey} className="py-3.5 px-3">
+                            {!item.hasTeori && !item.hasPraktik ? (
+                              <span className="text-[11.5px] text-[#94A3B8]">
+                                Tidak ada sesi
+                              </span>
+                            ) : (
+                              <div className="space-y-1.5">
+                                {item.hasTeori && (
+                                  <ClassSlotRow
+                                    slotType="teori"
+                                    lecturerCode={clsData.teori}
+                                    koordCode={item.koord}
+                                    room={clsData.teoriRoom}
+                                    lecturerNameMap={lecturerNameMap}
+                                  />
+                                )}
+                                {item.hasPraktik && (
+                                  <ClassSlotRow
+                                    slotType="praktik"
+                                    lecturerCode={clsData.praktik}
+                                    koordCode={item.koord}
+                                    room={clsData.praktikRoom}
+                                    lecturerNameMap={lecturerNameMap}
+                                  />
+                                )}
+                              </div>
+                            )}
+                          </td>
+                        );
+                      })}
+
+                      {/* Kompeten */}
+                      <td className="py-4 px-3 text-center">
+                        <div
+                          className={`text-[13px] font-bold ${
+                            item.dosenKompeten === 0
+                              ? 'text-[#DC2626]'
+                              : 'text-[#0F1B33]'
+                          }`}
+                        >
+                          {item.dosenKompeten} Dosen
+                        </div>
+                        <span
+                          className={`inline-flex items-center justify-center mt-1.5 px-3 py-0.5 rounded-full text-[11px] font-semibold ${
+                            item.status === 'Cukup'
+                              ? 'bg-[#DCFCE7] text-[#15803D]'
+                              : 'bg-[#FEE2E2] text-[#B91C1C]'
+                          }`}
+                        >
+                          {item.status}
                         </span>
-                      )}
-                    </td>
+                      </td>
 
-                    <td className="py-4 px-4 text-[13px] text-[#0F1B33] font-medium whitespace-nowrap">
-                      {item.kebutuhanRuang} • {item.ruangTersedia}
-                    </td>
+                      {/* Status Ruang */}
+                      <td className="py-4 px-3 text-center">
+                        <span
+                          className={`inline-flex items-center justify-center px-3 py-1.5 rounded-full text-[11.5px] font-semibold leading-tight max-w-[135px] ${roomPillStyle}`}
+                        >
+                          {item.roomStatusInfo?.label || 'Belum dipilih'}
+                        </span>
+                      </td>
 
-                    <td className="py-4 px-4 text-center">
-                      <span
-                        className={`inline-flex items-center justify-center px-3 py-1 rounded-full text-[11.5px] font-semibold ${
-                          item.status === 'Cukup'
-                            ? 'bg-[#DCFCE7] text-[#15803D]'
-                            : 'bg-[#FEE2E2] text-[#B91C1C]'
-                        }`}
-                      >
-                        {item.status}
-                      </span>
-                    </td>
-
-                    <td className="py-4 px-4">{renderDecisionCell(item)}</td>
-                  </tr>
-                ))
+                      {/* Keputusan Kajur */}
+                      <td className="py-4 px-4">{renderDecisionCell(item)}</td>
+                    </tr>
+                  );
+                })
               ) : (
                 <tr>
                   <td
-                    colSpan={7}
+                    colSpan={5 + KAJUR_CLASS_KEYS.length}
                     className="py-8 text-center text-[13.5px] text-[#64748B]"
                   >
                     Tidak ada mata kuliah yang sesuai dengan pencarian Anda.
@@ -389,10 +615,10 @@ const GapCourseTable = ({ jurusan = 'Teknik Informatika', onExportSuccess }) => 
           </table>
         </div>
       ) : (
-        <div className="overflow-x-auto border border-[#E2E8F0] rounded-[12px]">
+        <div className="overflow-x-auto border border-[#D8E0EE] rounded-[12px]">
           <table className="w-full min-w-[900px] border-collapse text-left">
             <thead>
-              <tr className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[11px] font-bold text-[#64748B] uppercase tracking-wider">
+              <tr className="bg-[#0A2352] text-white text-[11px] font-bold uppercase tracking-wider">
                 <th className="py-3.5 px-4 w-[52px]">No.</th>
                 <th className="py-3.5 px-4 min-w-[230px]">Dosen</th>
                 <th className="py-3.5 px-4 min-w-[270px]">
@@ -403,7 +629,7 @@ const GapCourseTable = ({ jurusan = 'Teknik Informatika', onExportSuccess }) => 
                 <th className="py-3.5 px-4 min-w-[205px]">Status Keputusan</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#F1F5F9] bg-white">
+            <tbody className="divide-y divide-[#E2E8F0] bg-white">
               {filteredLecturers.length > 0 ? (
                 filteredLecturers.map((lecturer, index) => (
                   <tr
@@ -520,6 +746,7 @@ const GapCourseTable = ({ jurusan = 'Teknik Informatika', onExportSuccess }) => 
         <CourseDetailDialog
           isOpen={Boolean(detailCourse)}
           course={detailCourse}
+          lecturerNameMap={lecturerNameMap}
           onClose={() => setDetailCourse(null)}
         />
       )}
@@ -529,6 +756,7 @@ const GapCourseTable = ({ jurusan = 'Teknik Informatika', onExportSuccess }) => 
         <TinjauKeputusanDialog
           isOpen={Boolean(reviewingCourse)}
           course={reviewingCourse}
+          lecturerNameMap={lecturerNameMap}
           onClose={() => setReviewingCourse(null)}
           onSave={handleSaveDecision}
         />

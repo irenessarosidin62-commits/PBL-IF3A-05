@@ -27,43 +27,82 @@ import ProtectedRoute from './routes/ProtectedRoute';
 function App() {
   useEffect(() => {
     let isLocked = false;
-    let savedHtmlOverflow = '';
-    let savedBodyOverflow = '';
-    let savedBodyPaddingRight = '';
+    let lockedScrollX = 0;
+    let lockedScrollY = 0;
 
-    const hasVisibleBackdropModal = () => {
+    const getVisibleBackdropModals = () => {
       const overlays = document.querySelectorAll('.fixed.inset-0');
+      const visible = [];
       for (const el of overlays) {
         const style = window.getComputedStyle(el);
         if (style.display !== 'none' && style.visibility !== 'hidden' && style.pointerEvents !== 'none') {
-          return true;
+          visible.push(el);
         }
+      }
+      return visible;
+    };
+
+    const isScrollableInsideModal = (target, deltaY = 0) => {
+      if (!(target instanceof Element)) return false;
+      const modalOverlay = target.closest('.fixed.inset-0');
+      if (!modalOverlay) return false;
+
+      let node = target;
+      while (node && node !== modalOverlay) {
+        const style = window.getComputedStyle(node);
+        const canScrollY =
+          (style.overflowY === 'auto' || style.overflowY === 'scroll') &&
+          node.scrollHeight > node.clientHeight;
+        if (canScrollY) {
+          if (deltaY === 0) return true;
+          const atTop = node.scrollTop <= 0 && deltaY < 0;
+          const atBottom =
+            node.scrollTop + node.clientHeight >= node.scrollHeight - 1 && deltaY > 0;
+          if (!atTop && !atBottom) return true;
+        }
+        node = node.parentElement;
       }
       return false;
     };
 
-    const syncScrollLock = () => {
-      const shouldLock = hasVisibleBackdropModal();
-      if (shouldLock && !isLocked) {
-        const scrollbarWidth = window.innerWidth - document.documentElement.clientWidth;
-        savedHtmlOverflow = document.documentElement.style.overflow;
-        savedBodyOverflow = document.body.style.overflow;
-        savedBodyPaddingRight = document.body.style.paddingRight;
+    const handleWheel = (e) => {
+      if (!isLocked) return;
+      if (!isScrollableInsideModal(e.target, e.deltaY)) {
+        e.preventDefault();
+      }
+    };
 
+    const handleTouchMove = (e) => {
+      if (!isLocked) return;
+      if (!isScrollableInsideModal(e.target, 0)) {
+        e.preventDefault();
+      }
+    };
+
+    const handleWindowScroll = () => {
+      if (!isLocked) return;
+      if (window.scrollX !== lockedScrollX || window.scrollY !== lockedScrollY) {
+        window.scrollTo(lockedScrollX, lockedScrollY);
+      }
+    };
+
+    const syncScrollLock = () => {
+      const shouldLock = getVisibleBackdropModals().length > 0;
+      if (shouldLock && !isLocked) {
+        lockedScrollX = window.scrollX;
+        lockedScrollY = window.scrollY;
         document.documentElement.classList.add('modal-scroll-locked');
         document.body.classList.add('modal-scroll-locked');
-        document.documentElement.style.overflow = 'hidden';
-        document.body.style.overflow = 'hidden';
-        if (scrollbarWidth > 0) {
-          document.body.style.paddingRight = `${scrollbarWidth}px`;
-        }
+        window.addEventListener('wheel', handleWheel, { passive: false });
+        window.addEventListener('touchmove', handleTouchMove, { passive: false });
+        window.addEventListener('scroll', handleWindowScroll, { passive: true });
         isLocked = true;
       } else if (!shouldLock && isLocked) {
         document.documentElement.classList.remove('modal-scroll-locked');
         document.body.classList.remove('modal-scroll-locked');
-        document.documentElement.style.overflow = savedHtmlOverflow;
-        document.body.style.overflow = savedBodyOverflow;
-        document.body.style.paddingRight = savedBodyPaddingRight;
+        window.removeEventListener('wheel', handleWheel);
+        window.removeEventListener('touchmove', handleTouchMove);
+        window.removeEventListener('scroll', handleWindowScroll);
         isLocked = false;
       }
     };
@@ -85,9 +124,9 @@ function App() {
       if (isLocked) {
         document.documentElement.classList.remove('modal-scroll-locked');
         document.body.classList.remove('modal-scroll-locked');
-        document.documentElement.style.overflow = savedHtmlOverflow;
-        document.body.style.overflow = savedBodyOverflow;
-        document.body.style.paddingRight = savedBodyPaddingRight;
+        window.removeEventListener('wheel', handleWheel);
+        window.removeEventListener('touchmove', handleTouchMove);
+        window.removeEventListener('scroll', handleWindowScroll);
       }
     };
   }, []);
