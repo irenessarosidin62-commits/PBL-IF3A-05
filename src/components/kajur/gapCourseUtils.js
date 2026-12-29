@@ -427,7 +427,7 @@ export const mergeLiveCoursesWithDecisions = ({
     const dosenKompeten = Number(course.dosenKompeten ?? 0);
     const gapStatus = dosenKompeten > 0 ? 'Cukup' : 'Kurang';
 
-    const storedEntry = decisionsMap[course.code];
+    const storedEntry = course.kajurDecision || decisionsMap[course.code] || null;
     let keputusan = KAJUR_DECISION_STATUS.MENUNGGU_KEPUTUSAN;
     let decisionDetail = null;
     let revisionHistory = null;
@@ -519,7 +519,7 @@ export const mergeGapCoursesWithAssignmentsAndDecisions = (
     const assigned =
       sekjurCodes !== undefined ? sekjurCodes : course.ditugaskanSekjur;
 
-    const storedEntry = decisionsMap[course.code];
+    const storedEntry = course.kajurDecision || decisionsMap[course.code] || null;
     let keputusan = KAJUR_DECISION_STATUS.MENUNGGU_KEPUTUSAN;
     let decisionDetail = null;
     let revisionHistory = null;

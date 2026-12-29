@@ -135,6 +135,27 @@ const ensureSekjurSchema = async () => {
           FOREIGN KEY (updated_by) REFERENCES pengguna(id) ON DELETE SET NULL
         )
       `);
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS kajur_gap_keputusan (
+          id INT AUTO_INCREMENT PRIMARY KEY,
+          course_id INT NOT NULL,
+          academic_year VARCHAR(20) NOT NULL,
+          semester ENUM('Ganjil', 'Genap') NOT NULL,
+          status ENUM('ditolak_kajur', 'disetujui_catatan', 'rekomendasi_pengembangan') NOT NULL,
+          alasan_penolakan TEXT NULL,
+          catatan TEXT NULL,
+          jenis_rekomendasi VARCHAR(150) NULL,
+          keterangan_rekomendasi TEXT NULL,
+          assigned_lecturers_json JSON NULL,
+          decided_by INT NULL,
+          decided_by_name VARCHAR(150) NULL,
+          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+          UNIQUE KEY uniq_kajur_gap_keputusan (course_id, academic_year, semester),
+          FOREIGN KEY (course_id) REFERENCES mata_kuliah(id) ON DELETE CASCADE,
+          FOREIGN KEY (decided_by) REFERENCES pengguna(id) ON DELETE SET NULL
+        )
+      `);
     })().catch((err) => {
       ensureSchemaPromise = null;
       throw err;
@@ -1361,7 +1382,42 @@ const fetchDistribusiBebanPayload = async (jurusan, academicYear, semester) => {
     }
   }
 
-  // 6. Real competency scores for recommendation lookup
+  // 6. Kajur review decisions for these courses
+  const [decisionRows] = await pool.query(
+    `SELECT course_id, status, alasan_penolakan, catatan, jenis_rekomendasi,
+            keterangan_rekomendasi, assigned_lecturers_json, decided_by_name, updated_at
+     FROM kajur_gap_keputusan
+     WHERE academic_year = ? AND semester = ? AND course_id IN (?)`,
+    [academicYear, semester, courseIds]
+  );
+
+  const decisionByCourseId = new Map();
+  for (const d of decisionRows) {
+    let assignedLecturers = [];
+    if (d.assigned_lecturers_json) {
+      try {
+        const parsed =
+          typeof d.assigned_lecturers_json === 'string'
+            ? JSON.parse(d.assigned_lecturers_json)
+            : d.assigned_lecturers_json;
+        if (Array.isArray(parsed)) assignedLecturers = parsed;
+      } catch {
+        assignedLecturers = [];
+      }
+    }
+    decisionByCourseId.set(d.course_id, {
+      status: d.status,
+      alasanPenolakan: d.alasan_penolakan || '',
+      catatan: d.catatan || '',
+      jenisRekomendasi: d.jenis_rekomendasi || '',
+      keteranganRekomendasi: d.keterangan_rekomendasi || '',
+      assignedLecturers,
+      decidedByName: d.decided_by_name || '',
+      updatedAt: d.updated_at,
+    });
+  }
+
+  // 7. Real competency scores for recommendation lookup
   const [compRows] = await pool.query(
     `SELECT lecturer_name, lecturer_nip, prodi, course_name, score
      FROM nilai_kompetensi_pengajar
@@ -1467,6 +1523,7 @@ const fetchDistribusiBebanPayload = async (jurusan, academicYear, semester) => {
       koord: savedKoord?.code || null,
       koordUserId: savedKoord?.userId || null,
       classes,
+      kajurDecision: decisionByCourseId.get(row.id) || null,
       dosenKompeten: strongCompetentCount,
       kandidatRekomendasi: strongCompetentCount,
       recommendedCode: bestLect?.code || savedKoord?.code || null,
@@ -2414,9 +2471,133 @@ const importDistribusiExcel = async (req, res) => {
   }
 };
 
+const VALID_KAJUR_DECISIONS = [
+  'ditolak_kajur',
+  'disetujui_catatan',
+  'rekomendasi_pengembangan',
+];
+
+const saveKajurGapDecision = async (req, res) => {
+  const courseId = Number.parseInt(req.body?.courseId, 10);
+  const academicYear = String(req.body?.academicYear || '2026/2027').trim();
+  const semester = VALID_SEMESTERS.includes(req.body?.semester)
+    ? req.body.semester
+    : 'Ganjil';
+  const status = String(req.body?.status || '').trim();
+  const alasanPenolakan = String(req.body?.alasanPenolakan || '').trim();
+  const catatan = String(req.body?.catatan || '').trim();
+  const jenisRekomendasi = String(req.body?.jenisRekomendasi || '').trim();
+  const keteranganRekomendasi = String(req.body?.keteranganRekomendasi || '').trim();
+  const assignedLecturers = Array.isArray(req.body?.assignedLecturers)
+    ? req.body.assignedLecturers.map((c) => String(c).trim()).filter(Boolean)
+    : [];
+
+  if (!Number.isInteger(courseId) || courseId <= 0) {
+    return res.status(400).json({
+      status: 'error',
+      message: 'ID mata kuliah tidak valid.',
+    });
+  }
+
+  if (!VALID_KAJUR_DECISIONS.includes(status)) {
+    return res.status(400).json({
+      status: 'error',
+      message: 'Status keputusan Kajur tidak valid.',
+    });
+  }
+
+  if (status === 'ditolak_kajur' && !alasanPenolakan) {
+    return res.status(400).json({
+      status: 'error',
+      message: 'Alasan penolakan wajib diisi.',
+    });
+  }
+
+  if (status === 'disetujui_catatan' && !catatan) {
+    return res.status(400).json({
+      status: 'error',
+      message: 'Catatan persetujuan wajib diisi.',
+    });
+  }
+
+  if (
+    status === 'rekomendasi_pengembangan' &&
+    (!jenisRekomendasi || !keteranganRekomendasi)
+  ) {
+    return res.status(400).json({
+      status: 'error',
+      message: 'Jenis dan keterangan rekomendasi pengembangan wajib diisi.',
+    });
+  }
+
+  try {
+    await ensureSekjurSchema();
+    const jurusan = await resolveSekjurJurusan(req.user);
+
+    const [courseRows] = await pool.query(
+      'SELECT id, code, name FROM mata_kuliah WHERE id = ? AND jurusan = ? LIMIT 1',
+      [courseId, jurusan]
+    );
+    if (!courseRows[0]) {
+      return res.status(404).json({
+        status: 'error',
+        message: 'Mata kuliah tidak ditemukan untuk jurusan ini.',
+      });
+    }
+
+    await pool.query(
+      `INSERT INTO kajur_gap_keputusan
+         (course_id, academic_year, semester, status, alasan_penolakan, catatan,
+          jenis_rekomendasi, keterangan_rekomendasi, assigned_lecturers_json, decided_by, decided_by_name)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE
+         status = VALUES(status),
+         alasan_penolakan = VALUES(alasan_penolakan),
+         catatan = VALUES(catatan),
+         jenis_rekomendasi = VALUES(jenis_rekomendasi),
+         keterangan_rekomendasi = VALUES(keterangan_rekomendasi),
+         assigned_lecturers_json = VALUES(assigned_lecturers_json),
+         decided_by = VALUES(decided_by),
+         decided_by_name = VALUES(decided_by_name)`,
+      [
+        courseId,
+        academicYear,
+        semester,
+        status,
+        status === 'ditolak_kajur' ? alasanPenolakan : null,
+        status === 'disetujui_catatan' ? catatan : null,
+        status === 'rekomendasi_pengembangan' ? jenisRekomendasi : null,
+        status === 'rekomendasi_pengembangan' ? keteranganRekomendasi : null,
+        JSON.stringify(assignedLecturers),
+        req.user.id,
+        req.user.name || 'Kepala Jurusan',
+      ]
+    );
+
+    const payload = await fetchDistribusiBebanPayload(
+      jurusan,
+      academicYear,
+      semester
+    );
+
+    return res.json({
+      status: 'success',
+      message: 'Keputusan Kajur berhasil disimpan ke database.',
+      ...payload,
+    });
+  } catch (error) {
+    console.error('saveKajurGapDecision error:', error);
+    return res.status(500).json({
+      status: 'error',
+      message: 'Gagal menyimpan keputusan Kajur.',
+    });
+  }
+};
+
 module.exports = {
   resolveSekjurJurusan,
   fetchDistribusiBebanPayload,
+  saveKajurGapDecision,
   getTuUsers,
   getTuCandidates,
   createTuUser,

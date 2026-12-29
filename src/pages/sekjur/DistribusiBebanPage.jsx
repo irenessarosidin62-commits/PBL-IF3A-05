@@ -1,5 +1,13 @@
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
-import { Plus, Check, Pencil, Lightbulb, Building2, Loader2 } from 'lucide-react';
+import {
+  Plus,
+  Pencil,
+  Lightbulb,
+  Building2,
+  Loader2,
+  Search,
+  ChevronDown
+} from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import SekjurNavbar from '../../components/sekjur/SekjurNavbar';
 import SekjurSidebar from '../../components/sekjur/SekjurSidebar';
@@ -41,12 +49,39 @@ import {
   getProdiByJurusan
 } from '../../constants/competencyConstants';
 
-const WORKFLOW_STEPS = [
-  { id: 1, title: 'Beban disusun', desc: 'Sekjur' },
-  { id: 2, title: 'Review analisis gap', desc: 'Kajur' },
-  { id: 3, title: 'Rapat jurusan', desc: 'Offline' },
-  { id: 4, title: 'Hasil ditetapkan', desc: 'Sekjur menginput hasil rapat' }
-];
+const KAJUR_REVIEW_TEXT_MAP = {
+  menunggu_sekjur: {
+    label: 'Menunggu Sekjur',
+    textClass: 'text-[#64748B]'
+  },
+  menunggu_kajur: {
+    label: 'Menunggu Kajur',
+    textClass: 'text-[#1D4ED8]'
+  },
+  ditolak_kajur: {
+    label: 'Ditolak Kajur',
+    textClass: 'text-[#B91C1C]'
+  },
+  disetujui_catatan: {
+    label: 'Disetujui dengan Catatan',
+    textClass: 'text-[#15803D]'
+  },
+  rekomendasi_pengembangan: {
+    label: 'Masuk Rekomendasi Pengembangan',
+    textClass: 'text-[#B45309]'
+  }
+};
+
+const getCourseAssignedLecturerCodes = (course, hasTeori, hasPraktik) => {
+  const set = new Set();
+  CLASS_KEYS.forEach((cls) => {
+    const slot = course.classes?.[cls];
+    if (!slot) return;
+    if (hasTeori && slot.teori) set.add(slot.teori);
+    if (hasPraktik && slot.praktik) set.add(slot.praktik);
+  });
+  return Array.from(set).sort();
+};
 
 const SlotRow = ({
   slotType,
@@ -124,7 +159,6 @@ const DistribusiBebanPage = () => {
   );
 
   // Database-backed state
-  const [currentStep, setCurrentStep] = useState(1);
   const [courses, setCourses] = useState([]);
   const [lecturers, setLecturers] = useState([]);
   const [rooms, setRooms] = useState([]);
@@ -153,7 +187,6 @@ const DistribusiBebanPage = () => {
     setCourses(data.courses || []);
     setLecturers(data.lecturers || []);
     setRooms(data.rooms || []);
-    setCurrentStep(Number(data.currentStep) || 1);
     setFetchError('');
   }, []);
 
@@ -677,53 +710,6 @@ const DistribusiBebanPage = () => {
               }
             />
 
-            {/* 4-Step Horizontal Stepper */}
-            <section className="bg-white rounded-[14px] border border-[#D8E0EE] px-5 py-4 shadow-[0_2px_10px_rgba(10,35,82,0.03)]">
-              <ol className="flex flex-wrap md:flex-nowrap items-center gap-3 sm:gap-2 w-full">
-                {WORKFLOW_STEPS.map((step, index) => {
-                  const isCompleted = step.id < currentStep;
-                  const isActive = step.id === currentStep;
-
-                  return (
-                    <React.Fragment key={step.id}>
-                      <li className="flex items-center gap-2.5 min-w-0">
-                        <span
-                          className={`w-7 h-7 rounded-full flex items-center justify-center text-[12px] font-bold shrink-0 transition-colors ${
-                            isActive
-                              ? 'bg-[#FFB020] text-[#0A2352] shadow-2xs'
-                              : isCompleted
-                                ? 'bg-[#0A2352] text-white'
-                                : 'bg-[#EEF2F7] text-[#51607A]'
-                          }`}
-                        >
-                          {isCompleted ? <Check size={14} strokeWidth={2.5} /> : step.id}
-                        </span>
-                        <div className="min-w-0">
-                          <p
-                            className={`text-[12.5px] font-bold leading-tight ${
-                              isActive || isCompleted ? 'text-[#0F1B33]' : 'text-[#51607A]'
-                            }`}
-                          >
-                            {step.title}
-                          </p>
-                          <p className="text-[11px] text-[#51607A] leading-tight mt-0.5">
-                            {step.desc}
-                          </p>
-                        </div>
-                      </li>
-
-                      {index < WORKFLOW_STEPS.length - 1 && (
-                        <div
-                          className="hidden md:block flex-1 h-[1px] bg-[#E2E8F0] min-w-[16px]"
-                          aria-hidden="true"
-                        />
-                      )}
-                    </React.Fragment>
-                  );
-                })}
-              </ol>
-            </section>
-
             {/* 4 Summary Cards */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               <div className="bg-white rounded-[14px] border border-[#D8E0EE] px-5 py-4 shadow-[0_2px_10px_rgba(10,35,82,0.03)]">
@@ -897,46 +883,48 @@ const DistribusiBebanPage = () => {
                 </button>
               </div>
 
-              {/* Search + Filter Semester (Penugasan & Rekap) */}
+              {/* Search + Filter Semester Dropdown (Penugasan & Rekap) */}
               {activeTab !== 'rooms' && (
-                <div className="mt-3.5 flex flex-wrap items-center gap-2">
-                  <input
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Cari mata kuliah atau kode"
-                    className="w-full sm:w-[250px] h-[38px] px-3.5 bg-white border border-[#CBD5E1] rounded-[9px] text-[13px] text-[#0F1B33] placeholder-[#94A3B8] focus:outline-none focus:border-[#1B4FD8] focus:ring-[3px] focus:ring-[#D6DFF8]"
-                  />
+                <div className="mt-4 flex flex-col sm:flex-row sm:items-center gap-3">
+                  <div className="relative flex-1 min-w-[220px]">
+                    <Search
+                      size={16}
+                      className="text-[#94A3B8] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                      aria-hidden="true"
+                    />
+                    <input
+                      type="text"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      placeholder={
+                        activeTab === 'recap'
+                          ? 'Cari nama dosen, kode dosen, atau mata kuliah'
+                          : 'Cari mata kuliah atau kode'
+                      }
+                      className="w-full h-[40px] pl-10 pr-4 bg-white border border-[#CBD5E1] rounded-[9px] text-[13px] text-[#0F1B33] placeholder-[#94A3B8] focus:outline-none focus:border-[#1B4FD8] focus:ring-[3px] focus:ring-[#D6DFF8] transition-colors"
+                    />
+                  </div>
 
-                  <button
-                    type="button"
-                    onClick={() => setSemesterFilter('Semua')}
-                    className={`h-[36px] px-4 rounded-full text-[12.5px] transition-colors cursor-pointer ${
-                      semesterFilter === 'Semua'
-                        ? 'bg-[#0A2352] text-white font-bold'
-                        : 'bg-white border border-[#C7D4EC] text-[#0A2352] hover:bg-[#F8FAFC] font-semibold'
-                    }`}
-                  >
-                    Semua
-                  </button>
-
-                  {availableSemesters.map((sem) => {
-                    const isSelected = String(semesterFilter) === String(sem);
-                    return (
-                      <button
-                        key={sem}
-                        type="button"
-                        onClick={() => setSemesterFilter(String(sem))}
-                        className={`h-[36px] px-4 rounded-full text-[12.5px] transition-colors cursor-pointer ${
-                          isSelected
-                            ? 'bg-[#0A2352] text-white font-bold'
-                            : 'bg-white border border-[#C7D4EC] text-[#0A2352] hover:bg-[#F8FAFC] font-semibold'
-                        }`}
-                      >
-                        Semester {sem}
-                      </button>
-                    );
-                  })}
+                  <div className="relative shrink-0 w-full sm:w-[195px]">
+                    <select
+                      aria-label="Filter semester"
+                      value={semesterFilter}
+                      onChange={(e) => setSemesterFilter(e.target.value)}
+                      className="w-full h-[40px] pl-3.5 pr-9 bg-white border border-[#CBD5E1] rounded-[9px] text-[13px] font-semibold text-[#0F1B33] appearance-none cursor-pointer focus:outline-none focus:border-[#1B4FD8] focus:ring-[3px] focus:ring-[#D6DFF8] transition-colors"
+                    >
+                      <option value="Semua">Semua Semester</option>
+                      {availableSemesters.map((sem) => (
+                        <option key={sem} value={String(sem)}>
+                          Semester {sem}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown
+                      size={16}
+                      className="text-[#51607A] pointer-events-none absolute right-3 top-1/2 -translate-y-1/2"
+                      aria-hidden="true"
+                    />
+                  </div>
                 </div>
               )}
 
@@ -986,7 +974,7 @@ const DistribusiBebanPage = () => {
               /* Grouped Table with Horizontal Scrolling Only on Container */
               <div className="mt-4 border border-[#D8E0EE] rounded-[12px] overflow-hidden bg-white shadow-2xs">
                 <div className="overflow-x-auto">
-                  <table className="w-full min-w-[1520px] text-left border-collapse text-[13px]">
+                  <table className="w-full min-w-[1750px] text-left border-collapse text-[13px]">
                     <thead>
                       {/* Tier 1 Header */}
                       <tr className="bg-[#0A2352] text-white font-bold text-[11.5px] tracking-wide">
@@ -1027,7 +1015,7 @@ const DistribusiBebanPage = () => {
                         </th>
                         <th
                           scope="col"
-                          colSpan={3}
+                          colSpan={2}
                           className="py-2 px-3 text-center border-r border-b border-[#1E3F7D]"
                         >
                           Sesi
@@ -1049,9 +1037,16 @@ const DistribusiBebanPage = () => {
                         <th
                           scope="col"
                           colSpan={CLASS_KEYS.length}
-                          className="py-2 px-3 text-center border-b border-[#1E3F7D]"
+                          className="py-2 px-3 text-center border-r border-b border-[#1E3F7D]"
                         >
                           Dosen Pengampu
+                        </th>
+                        <th
+                          scope="col"
+                          rowSpan={2}
+                          className="py-3 px-4 text-center min-w-[220px] align-middle"
+                        >
+                          Tinjauan Kajur
                         </th>
                       </tr>
 
@@ -1062,12 +1057,6 @@ const DistribusiBebanPage = () => {
                           className="py-2 px-3 text-center border-r border-[#21468A] w-20"
                         >
                           Teori
-                        </th>
-                        <th
-                          scope="col"
-                          className="py-2 px-3 text-center border-r border-[#21468A] w-24"
-                        >
-                          Teori Online
                         </th>
                         <th
                           scope="col"
@@ -1083,7 +1072,7 @@ const DistribusiBebanPage = () => {
                             className={`py-2 px-3 text-center min-w-[146px] ${
                               idx < CLASS_KEYS.length - 1
                                 ? 'border-r border-[#21468A]'
-                                : ''
+                                : 'border-r border-[#1E3F7D]'
                             }`}
                           >
                             {getClassDisplayLabel(cls)}
@@ -1150,15 +1139,10 @@ const DistribusiBebanPage = () => {
 
                               {/* 5. Sesi -> Teori */}
                               <td className="py-3.5 px-3 text-center font-medium text-[#0F1B33] border-r border-[#E2E8F0]">
-                                {course.teoriKelas}
+                                {getCourseTotalTeoriJam(course)}
                               </td>
 
-                              {/* 6. Sesi -> Teori Online */}
-                              <td className="py-3.5 px-3 text-center font-medium text-[#0F1B33] border-r border-[#E2E8F0]">
-                                {course.teoriOnline}
-                              </td>
-
-                              {/* 7. Sesi -> Praktik PBL/Lab */}
+                              {/* 6. Sesi -> Praktik PBL/Lab */}
                               <td className="py-3.5 px-3 text-center font-medium text-[#0F1B33] border-r border-[#E2E8F0]">
                                 {course.praktikJam}
                               </td>
@@ -1257,6 +1241,93 @@ const DistribusiBebanPage = () => {
                                   </td>
                                 );
                               })}
+
+                              {/* 16. Tinjauan Kajur */}
+                              <td className="py-3.5 px-4 border-l border-[#E2E8F0] align-middle">
+                                {(() => {
+                                  const assignedCodes = getCourseAssignedLecturerCodes(
+                                    course,
+                                    hasTeori,
+                                    hasPraktik
+                                  );
+                                  const decision = course.kajurDecision;
+
+                                  if (!decision) {
+                                    const meta =
+                                      assignedCodes.length === 0
+                                        ? KAJUR_REVIEW_TEXT_MAP.menunggu_sekjur
+                                        : KAJUR_REVIEW_TEXT_MAP.menunggu_kajur;
+                                    return (
+                                      <div className="text-center">
+                                        <span
+                                          className={`text-[12.5px] font-semibold leading-snug ${meta.textClass}`}
+                                        >
+                                          {meta.label}
+                                        </span>
+                                      </div>
+                                    );
+                                  }
+
+                                  const meta =
+                                    KAJUR_REVIEW_TEXT_MAP[decision.status] ||
+                                    KAJUR_REVIEW_TEXT_MAP.menunggu_kajur;
+
+                                  let noteText = '';
+                                  if (decision.status === 'ditolak_kajur') {
+                                    noteText = decision.alasanPenolakan || '';
+                                  } else if (decision.status === 'disetujui_catatan') {
+                                    noteText = decision.catatan || '';
+                                  } else if (
+                                    decision.status === 'rekomendasi_pengembangan'
+                                  ) {
+                                    const prefix = decision.jenisRekomendasi
+                                      ? `${decision.jenisRekomendasi}: `
+                                      : '';
+                                    noteText = `${prefix}${
+                                      decision.keteranganRekomendasi || ''
+                                    }`.trim();
+                                  }
+
+                                  const savedAssigned = Array.isArray(
+                                    decision.assignedLecturers
+                                  )
+                                    ? [...decision.assignedLecturers]
+                                        .map((c) => String(c).trim())
+                                        .filter(Boolean)
+                                        .sort()
+                                    : [];
+                                  const sekjurUpdatedAfterRejection =
+                                    decision.status === 'ditolak_kajur' &&
+                                    savedAssigned.length > 0 &&
+                                    (savedAssigned.length !== assignedCodes.length ||
+                                      savedAssigned.some(
+                                        (val, i) => val !== assignedCodes[i]
+                                      ));
+
+                                  return (
+                                    <div className="space-y-1 text-left">
+                                      <p
+                                        className={`text-[12.5px] font-bold leading-snug ${meta.textClass}`}
+                                      >
+                                        {meta.label}
+                                      </p>
+                                      {noteText && (
+                                        <p
+                                          title={noteText}
+                                          className="text-[12px] text-[#334155] leading-snug line-clamp-3"
+                                        >
+                                          {noteText}
+                                        </p>
+                                      )}
+                                      {sekjurUpdatedAfterRejection && (
+                                        <p className="text-[11px] font-medium text-[#1D4ED8] leading-snug">
+                                          Usulan diperbarui · menunggu tinjau ulang
+                                        </p>
+                                      )}
+                                    </div>
+                                  );
+                                })()}
+                              </td>
                             </tr>
                           );
                         })

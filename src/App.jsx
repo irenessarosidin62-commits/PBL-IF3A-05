@@ -15,7 +15,6 @@ import SarprasPage from './pages/laboran/SarprasPage';
 import LaboranCompetencyPage from './pages/laboran/LaboranCompetencyPage';
 import RekapKompetensiPage from './pages/kajur/RekapKompetensiPage';
 import AnalisisGapPage from './pages/kajur/AnalisisGapPage';
-import RekomendasiPenugasanPage from './pages/kajur/RekomendasiPenugasanPage';
 import AnalisisGapSekjurPage from './pages/sekjur/AnalisisGapSekjurPage';
 import DistribusiIBPPRPage from './pages/sekjur/DistribusiIBPPRPage';
 import KelolaSdmSekjurPage from './pages/sekjur/KelolaSdmSekjurPage';
@@ -184,11 +183,11 @@ function App() {
             <Route path="/kajur" element={<Navigate to="/kajur/rekap-kompetensi" replace />} />
             <Route path="/kajur/rekap-kompetensi" element={<RekapKompetensiPage />} />
             <Route path="/kajur/analisis-gap" element={<AnalisisGapPage />} />
-            <Route path="/kajur/rekomendasi" element={<Navigate to="/kajur/rekomendasi-penugasan" replace />} />
-            <Route path="/kajur/rekomendasi-penugasan" element={<RekomendasiPenugasanPage />} />
+            <Route path="/kajur/rekomendasi" element={<Navigate to="/kajur/analisis-gap" replace />} />
+            <Route path="/kajur/rekomendasi-penugasan" element={<Navigate to="/kajur/analisis-gap" replace />} />
             <Route path="/rekap-kompetensi-kajur" element={<Navigate to="/kajur/rekap-kompetensi" replace />} />
             <Route path="/analisis-gap-kajur" element={<Navigate to="/kajur/analisis-gap" replace />} />
-            <Route path="/rekomendasi-penugasan-kajur" element={<Navigate to="/kajur/rekomendasi-penugasan" replace />} />
+            <Route path="/rekomendasi-penugasan-kajur" element={<Navigate to="/kajur/analisis-gap" replace />} />
           </Route>
 
           <Route element={<ProtectedRoute allowedRole="Dosen" />}>

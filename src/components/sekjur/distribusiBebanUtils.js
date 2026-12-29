@@ -929,7 +929,6 @@ export const exportDistribusiBebanToExcel = (
     'SKS Teori',
     'SKS Praktikum',
     'Sesi Teori',
-    'Sesi Teori Online',
     'Sesi Praktik PBL/Lab',
     'Total Jam',
     'Dosen Koordinator',
@@ -944,8 +943,29 @@ export const exportDistribusiBebanToExcel = (
     'Kelas E - Teori',
     'Kelas E - Praktikum',
     'Kelas Batamindo - Teori',
-    'Kelas Batamindo - Praktikum'
+    'Kelas Batamindo - Praktikum',
+    'Tinjauan Kajur',
+    'Catatan / Alasan Kajur'
   ];
+
+  const formatKajurReviewExcel = (course) => {
+    const d = course?.kajurDecision;
+    if (!d) return { label: 'Menunggu Kajur', note: '-' };
+    if (d.status === 'ditolak_kajur') {
+      return { label: 'Ditolak Kajur', note: d.alasanPenolakan || '-' };
+    }
+    if (d.status === 'disetujui_catatan') {
+      return { label: 'Disetujui dengan Catatan', note: d.catatan || '-' };
+    }
+    if (d.status === 'rekomendasi_pengembangan') {
+      const prefix = d.jenisRekomendasi ? `${d.jenisRekomendasi}: ` : '';
+      return {
+        label: 'Masuk Rekomendasi Pengembangan',
+        note: `${prefix}${d.keteranganRekomendasi || '-'}`
+      };
+    }
+    return { label: 'Menunggu Kajur', note: '-' };
+  };
 
   const rows = courses.map((c, idx) => {
     const { hasTeori, hasPraktik } = getCourseSlotConfig(c);
@@ -958,6 +978,8 @@ export const exportDistribusiBebanToExcel = (
       classCells.push(hasPraktik ? slot.praktik || '-' : 'Tidak ada');
     });
 
+    const kajurReview = formatKajurReviewExcel(c);
+
     return [
       idx + 1,
       c.semester,
@@ -966,12 +988,13 @@ export const exportDistribusiBebanToExcel = (
       c.sks,
       c.sksTeori,
       c.sksPraktikum,
-      c.teoriKelas,
-      c.teoriOnline,
+      getCourseTotalTeoriJam(c),
       c.praktikJam,
       totalJam,
       c.koord || 'Belum ditetapkan',
-      ...classCells
+      ...classCells,
+      kajurReview.label,
+      kajurReview.note
     ];
   });
 
@@ -985,11 +1008,12 @@ export const exportDistribusiBebanToExcel = (
     { wch: 10 },
     { wch: 13 },
     { wch: 10 },
-    { wch: 15 },
     { wch: 18 },
     { wch: 10 },
     { wch: 18 },
-    ...Array(12).fill({ wch: 18 })
+    ...Array(12).fill({ wch: 18 }),
+    { wch: 28 },
+    { wch: 42 }
   ];
 
   XLSX.utils.book_append_sheet(wb, wsMain, 'Distribusi Beban');

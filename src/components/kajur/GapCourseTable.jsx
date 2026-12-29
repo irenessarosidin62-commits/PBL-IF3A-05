@@ -9,7 +9,10 @@ import {
 import { EksporExcelButton } from '../common/ExcelButton';
 import CourseDetailDialog from './CourseDetailDialog';
 import TinjauKeputusanDialog from './TinjauKeputusanDialog';
-import { fetchKajurAnalisisGap } from '../../services/kajurService';
+import {
+  fetchKajurAnalisisGap,
+  saveKajurAnalisisGapDecision
+} from '../../services/kajurService';
 import { isSameProdi } from '../sekjur/pemetaanDosenWaliUtils';
 import {
   KAJUR_CLASS_KEYS,
@@ -64,14 +67,8 @@ const ClassSlotRow = ({
 
   return (
     <div className="flex items-center gap-1.5 whitespace-nowrap">
-      {/* T / P Pill */}
-      <span
-        className={`w-5 h-5 rounded-[6px] text-[10.5px] font-bold inline-flex items-center justify-center shrink-0 ${
-          isTeori
-            ? 'bg-[#EFF4FF] text-[#1B4FD8]'
-            : 'bg-[#FEF9C3] text-[#92400E]'
-        }`}
-      >
+      {/* T / P Marker (tanpa warna latar) */}
+      <span className="w-3.5 text-[11px] font-bold text-[#0F1B33] inline-flex items-center justify-center shrink-0">
         {isTeori ? 'T' : 'P'}
       </span>
 
@@ -246,51 +243,46 @@ const GapCourseTable = ({
     );
   }, [lecturerRecap, searchQuery]);
 
-  // Overall room stats across visible courses for top banner
-  const topRoomSummary = useMemo(() => {
-    const issueRoomIds = new Set();
-    let totalMissingSlots = 0;
-
-    filteredCourses.forEach((course) => {
-      totalMissingSlots += course.missingRoomSlotsCount || 0;
-      KAJUR_CLASS_KEYS.forEach((clsKey) => {
-        const clsData = course.classes?.[clsKey];
-        if (!clsData) return;
-        [clsData.teoriRoom, clsData.praktikRoom].forEach((r) => {
-          if (r && (r.status === 'bermasalah' || r.status === 'rusak')) {
-            issueRoomIds.add(r.id);
-          }
-        });
+  const handleSaveDecision = async (course, payload) => {
+    try {
+      const res = await saveKajurAnalisisGapDecision({
+        courseId: course.id,
+        academicYear: selectedTahun,
+        semester: selectedSemester,
+        status: payload.status,
+        alasanPenolakan: payload.alasanPenolakan || '',
+        catatan: payload.catatan || '',
+        jenisRekomendasi: payload.jenisRekomendasi || '',
+        keteranganRekomendasi: payload.keteranganRekomendasi || '',
+        assignedLecturers: payload.assignedLecturers || course.ditugaskanSekjur || []
       });
-    });
 
-    const fallbackIssueCount =
-      issueRoomIds.size > 0
-        ? issueRoomIds.size
-        : rooms.filter((r) => r.status === 'bermasalah' || r.status === 'rusak')
-            .length;
+      setRawCourses(res.courses || []);
+      setRooms(res.rooms || []);
+      setLecturers(res.lecturers || []);
 
-    return {
-      issueRooms: fallbackIssueCount,
-      missingSlots: totalMissingSlots
-    };
-  }, [filteredCourses, rooms]);
+      const updatedDecisions = {
+        ...decisionsMap,
+        [course.code]: payload
+      };
+      setDecisionsMap(updatedDecisions);
+      saveStoredKajurDecisions(updatedDecisions, allCourses);
+      setReviewingCourse(null);
 
-  const handleSaveDecision = (course, payload) => {
-    const updatedDecisions = {
-      ...decisionsMap,
-      [course.code]: payload
-    };
-    setDecisionsMap(updatedDecisions);
-    saveStoredKajurDecisions(updatedDecisions, allCourses);
-    setReviewingCourse(null);
-
-    if (onExportSuccess) {
-      const label = formatKeputusanLabel(payload.status);
-      onExportSuccess(
-        `Keputusan untuk ${course.code} (${course.mataKuliah}) disimpan: ${label}.`,
-        false
-      );
+      if (onExportSuccess) {
+        const label = formatKeputusanLabel(payload.status);
+        onExportSuccess(
+          `Keputusan untuk ${course.code} (${course.mataKuliah}) disimpan: ${label}.`,
+          false
+        );
+      }
+    } catch (err) {
+      if (onExportSuccess) {
+        onExportSuccess(
+          err?.message || 'Gagal menyimpan keputusan Kajur ke database.',
+          true
+        );
+      }
     }
   };
 
@@ -432,13 +424,26 @@ const GapCourseTable = ({
         </div>
       </div>
 
-      {/* Info Banner Sekjur & Laboran */}
+      {/* Legend: Koordinator, Pengampu, T/P, Belum dipilih */}
       {viewMode === VIEW_MODES.COURSE && !isLoading && !fetchError && (
-        <div className="mb-4 bg-[#F5F8FF] border border-[#D8E2F3] rounded-[12px] px-4 py-3 text-[12.5px] text-[#334155] leading-relaxed">
-          Dosen dan ruang dipilih Sekjur. Data ruang diinput Laboran. Anda hanya melihat, dan mengisi keputusan di kolom paling kanan.{' '}
-          <span className="font-semibold text-[#0A2352]">
-            {topRoomSummary.issueRooms} ruang bermasalah,{' '}
-            {topRoomSummary.missingSlots} slot belum dipilih.
+        <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-[12.5px] font-medium text-[#51607A]">
+          <span className="inline-flex items-center gap-1.5">
+            <span className="w-3.5 h-3.5 rounded-[4px] bg-[#FEF3C7] border border-[#FCD34D] inline-block" />
+            <span>Koordinator</span>
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="w-3.5 h-3.5 rounded-[4px] bg-[#EEF4FF] border border-[#C7D7FE] inline-block" />
+            <span>Pengampu</span>
+          </span>
+          <span className="inline-flex items-center gap-1 text-[#51607A]">
+            <strong className="font-bold text-[#0F1B33]">T</strong>
+            <span>= Teori ·</span>
+            <strong className="font-bold text-[#0F1B33]">P</strong>
+            <span>= Praktikum</span>
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="w-3.5 h-3.5 rounded-[4px] bg-white border border-dashed border-[#CBD5E1] inline-block" />
+            <span>Belum dipilih</span>
           </span>
         </div>
       )}
@@ -663,15 +668,27 @@ const GapCourseTable = ({
                             key={`${lecturer.code}-${course.code}`}
                             className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[6px] text-[12px] font-medium border ${
                               course.diLuarKompetensi
-                                ? 'bg-[#FFFBEB] border-[#FCD34D] text-[#92400E]'
+                                ? 'bg-[#FEE2E2] border-[#FECACA] text-[#B91C1C]'
                                 : 'bg-[#F8FAFC] border-[#E2E8F0] text-[#0F1B33]'
                             }`}
                           >
-                            <span className="font-bold text-[#0A2352]">
+                            <span
+                              className={`font-bold ${
+                                course.diLuarKompetensi
+                                  ? 'text-[#991B1B]'
+                                  : 'text-[#0A2352]'
+                              }`}
+                            >
                               {course.code}
                             </span>
                             <span>{course.mataKuliah}</span>
-                            <span className="text-[11px] text-[#64748B]">
+                            <span
+                              className={`text-[11px] ${
+                                course.diLuarKompetensi
+                                  ? 'text-[#B91C1C]/80'
+                                  : 'text-[#64748B]'
+                              }`}
+                            >
                               ({course.sks} SKS)
                             </span>
                           </span>
@@ -690,7 +707,7 @@ const GapCourseTable = ({
 
                     <td className="py-4 px-4">
                       {lecturer.hasOutOfCompetency ? (
-                        <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-[#FEF3C7] border border-[#FCD34D] text-[#92400E] text-[11.5px] font-semibold">
+                        <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-[#FEE2E2] border border-[#FECACA] text-[#B91C1C] text-[11.5px] font-semibold">
                           Ada di luar kompetensi
                         </span>
                       ) : (

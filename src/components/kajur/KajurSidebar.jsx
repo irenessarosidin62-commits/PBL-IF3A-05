@@ -1,6 +1,6 @@
 import React from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { ClipboardCheck, BarChart3, UserCheck } from 'lucide-react';
+import { ClipboardCheck, BarChart3 } from 'lucide-react';
 import SidebarMenuList from '../common/SidebarMenuList';
 
 const MENU_ITEMS = [
@@ -15,12 +15,6 @@ const MENU_ITEMS = [
     label: 'Analisis Gap',
     icon: BarChart3,
     path: '/kajur/analisis-gap',
-  },
-  {
-    id: 'rekomendasi',
-    label: 'Rekomendasi Penugasan',
-    icon: UserCheck,
-    path: '/kajur/rekomendasi-penugasan',
   },
 ];
 
@@ -43,9 +37,6 @@ const KajurSidebar = ({ isOpen = true, activeMenu, onSelectMenu }) => {
       (location.pathname.includes('/analisis-gap') ||
         location.pathname === '/analisis-gap-kajur')
     ) {
-      return true;
-    }
-    if (itemId === 'rekomendasi' && location.pathname.includes('/rekomendasi')) {
       return true;
     }
     if (

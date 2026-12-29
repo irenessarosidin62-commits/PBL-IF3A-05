@@ -2,6 +2,7 @@ const express = require('express');
 const {
   resolveSekjurJurusan,
   fetchDistribusiBebanPayload,
+  saveKajurGapDecision,
 } = require('../controllers/sekjurController');
 const { verifyToken, requireRole } = require('../middleware/authMiddleware');
 
@@ -37,5 +38,7 @@ router.get('/analisis-gap', async (req, res) => {
     });
   }
 });
+
+router.put('/analisis-gap/decision', saveKajurGapDecision);
 
 module.exports = router;
