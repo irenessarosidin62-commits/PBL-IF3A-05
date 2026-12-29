@@ -70,8 +70,21 @@
   }
 }
 
+@keyframes backdropFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 .animate-fade-in {
   animation: fadeIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-backdrop-fade {
+  animation: backdropFadeIn 0.2s ease-out forwards;
 }
 
 .animate-scale-up {
@@ -92,7 +105,6 @@ html {
 
 html.modal-scroll-locked,
 body.modal-scroll-locked {
-  overflow: hidden !important;
   overscroll-behavior: none;
 }
 

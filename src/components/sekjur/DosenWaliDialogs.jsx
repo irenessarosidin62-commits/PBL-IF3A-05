@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import {
   X,
   Check,
@@ -85,14 +86,19 @@ export const TetapkanDosenWaliDialog = ({
     }
   };
 
-  return (
+  const dialogContent = (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0A2352]/60 animate-fade-in font-sans"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !isSubmitting) {
+          onClose();
+        }
+      }}
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 overflow-y-auto bg-[#0A2352]/60 animate-backdrop-fade font-sans"
       role="dialog"
       aria-modal="true"
       aria-labelledby="tetapkan-wali-dialog-title"
     >
-      <div className="bg-white rounded-[16px] border border-[#D8E0EE] shadow-2xl w-full max-w-lg overflow-visible">
+      <div className="my-auto bg-white rounded-[16px] border border-[#D8E0EE] shadow-2xl w-full max-w-lg overflow-visible animate-scale-up">
         {/* Modal Header */}
         <div className="flex items-center justify-between px-6 py-4.5 border-b border-[#E2E8F0] bg-[#F8FAFC] rounded-t-[16px]">
           <div>
@@ -223,6 +229,10 @@ export const TetapkanDosenWaliDialog = ({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined'
+    ? createPortal(dialogContent, document.body)
+    : dialogContent;
 };
 
 export const DosenWaliImportDialog = ({
@@ -296,17 +306,22 @@ export const DosenWaliImportDialog = ({
   const validCount = previewData?.validAssignments.length || 0;
   const dupCount = previewData?.duplicateRows.length || 0;
 
-  return (
+  const importDialogContent = (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0A2352]/60 animate-fade-in"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) {
+          onClose();
+        }
+      }}
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 overflow-y-auto bg-[#0A2352]/60 animate-backdrop-fade"
       role="dialog"
       aria-modal="true"
       aria-labelledby="wali-import-dialog-title"
     >
       <div
-        className={`bg-white rounded-[16px] border border-[#D8E0EE] shadow-2xl w-full ${
+        className={`my-auto bg-white rounded-[16px] border border-[#D8E0EE] shadow-2xl w-full ${
           step === 'preview' ? 'max-w-2xl' : 'max-w-[520px]'
-        } overflow-hidden`}
+        } overflow-hidden animate-scale-up`}
       >
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4.5 border-b border-[#E2E8F0] bg-[#F8FAFC]">
@@ -527,4 +542,8 @@ export const DosenWaliImportDialog = ({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined'
+    ? createPortal(importDialogContent, document.body)
+    : importDialogContent;
 };

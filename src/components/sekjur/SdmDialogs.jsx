@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { X, Check, AlertTriangle } from 'lucide-react';
 import { TI_ALL_LECTURERS } from '../../constants/tiUsersCatalog';
 
@@ -16,14 +17,19 @@ const ModalShell = ({ isOpen, onClose, title, subtitle, maxWidth = 'max-w-lg', c
 
   if (!isOpen) return null;
 
-  return (
+  const shellContent = (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0A2352]/60 animate-fade-in"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) {
+          onClose();
+        }
+      }}
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 overflow-y-auto bg-[#0A2352]/60 animate-backdrop-fade font-sans"
       role="dialog"
       aria-modal="true"
     >
       <div
-        className={`bg-white rounded-[16px] border border-[#D8E0EE] shadow-2xl w-full ${maxWidth} overflow-hidden`}
+        className={`my-auto bg-white rounded-[16px] border border-[#D8E0EE] shadow-2xl w-full ${maxWidth} overflow-hidden animate-scale-up`}
       >
         {title && (
           <div className="flex items-center justify-between px-6 py-4.5 border-b border-[#E2E8F0] bg-[#F8FAFC]">
@@ -49,6 +55,10 @@ const ModalShell = ({ isOpen, onClose, title, subtitle, maxWidth = 'max-w-lg', c
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined'
+    ? createPortal(shellContent, document.body)
+    : shellContent;
 };
 
 export const ProdiFormDialog = ({ isOpen, onClose, onSave, existingCodes = [] }) => {

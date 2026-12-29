@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { X, Check } from 'lucide-react';
 
 const PRESET_STRATEGIES = [
@@ -26,14 +27,19 @@ const EditStrategiDialog = ({
     onClose();
   };
 
-  return (
+  const dialogContent = (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-in fade-in"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) {
+          onClose();
+        }
+      }}
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 overflow-y-auto bg-[#0A2352]/60 animate-backdrop-fade font-sans"
       role="dialog"
       aria-modal="true"
       aria-labelledby="dialog-title"
     >
-      <div className="bg-white rounded-[16px] border border-[#D8E0EE] shadow-2xl w-full max-w-lg overflow-hidden animate-in zoom-in-95 duration-150">
+      <div className="my-auto bg-white rounded-[16px] border border-[#D8E0EE] shadow-2xl w-full max-w-lg overflow-hidden animate-scale-up">
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4.5 border-b border-[#E2E8F0] bg-[#F8FAFC]">
           <div>
@@ -150,6 +156,10 @@ const EditStrategiDialog = ({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined'
+    ? createPortal(dialogContent, document.body)
+    : dialogContent;
 };
 
 export default EditStrategiDialog;

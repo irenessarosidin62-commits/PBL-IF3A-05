@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { Upload, X, FileSpreadsheet, Loader2, Check, AlertTriangle } from 'lucide-react';
 import {
   downloadSdmImportTemplate,
@@ -99,17 +100,22 @@ const SdmImportDialog = ({
     (previewData?.prodiDuplicates.length || 0) +
     (previewData?.tuDuplicates.length || 0);
 
-  return (
+  const dialogContent = (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0A2352]/60 animate-fade-in"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) {
+          onClose();
+        }
+      }}
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 overflow-y-auto bg-[#0A2352]/60 animate-backdrop-fade font-sans"
       role="dialog"
       aria-modal="true"
       aria-labelledby="sdm-import-dialog-title"
     >
       <div
-        className={`bg-white rounded-[16px] border border-[#D8E0EE] shadow-2xl w-full ${
+        className={`my-auto bg-white rounded-[16px] border border-[#D8E0EE] shadow-2xl w-full ${
           step === 'preview' ? 'max-w-2xl' : 'max-w-[520px]'
-        } overflow-hidden`}
+        } overflow-hidden animate-scale-up`}
       >
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4.5 border-b border-[#E2E8F0] bg-[#F8FAFC]">
@@ -386,6 +392,10 @@ const SdmImportDialog = ({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined'
+    ? createPortal(dialogContent, document.body)
+    : dialogContent;
 };
 
 export default SdmImportDialog;

@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Upload,
   X,
@@ -109,17 +110,22 @@ const DistribusiImportDialog = ({
   const totalApplicable =
     summary.totalNewAssignments + (allowOverwrite ? summary.totalConflicts : 0);
 
-  return (
+  const dialogContent = (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0A2352]/60 animate-fade-in font-sans"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) {
+          onClose();
+        }
+      }}
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 overflow-y-auto bg-[#0A2352]/60 animate-backdrop-fade font-sans"
       role="dialog"
       aria-modal="true"
       aria-labelledby="distribusi-import-dialog-title"
     >
       <div
-        className={`bg-white rounded-[16px] border border-[#D8E0EE] shadow-2xl w-full ${
+        className={`my-auto bg-white rounded-[16px] border border-[#D8E0EE] shadow-2xl w-full ${
           step === 'preview' ? 'max-w-3xl' : 'max-w-[540px]'
-        } overflow-hidden`}
+        } overflow-hidden animate-scale-up`}
       >
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4.5 border-b border-[#E2E8F0] bg-[#F8FAFC]">
@@ -437,6 +443,10 @@ const DistribusiImportDialog = ({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined'
+    ? createPortal(dialogContent, document.body)
+    : dialogContent;
 };
 
 export default DistribusiImportDialog;
